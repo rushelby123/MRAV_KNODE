@@ -37,10 +37,24 @@ const Charts = (() => {
       tip.append(row);
     }
   }
+  // Pointer and keyboard: with the chart focused, the arrow keys move the read-out, Escape hides it.
   function onHover(box, handler) {
     box.hoverHandler = handler;
     if (box.listening) return;
     box.listening = true;
+    box.tabIndex = 0;
+    const show = (at) => {
+      box.hover = at;
+      box.hoverHandler(at);
+    };
+    box.addEventListener("focus", () => { if (box.matches(":focus-visible")) show(box.hover ?? 0.6); });
+    box.addEventListener("blur", () => show(null));
+    box.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") return show(null);
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault();
+      show(Math.min(Math.max((box.hover ?? 0.6) + (e.key === "ArrowLeft" ? -0.04 : 0.04), 0), 1));
+    });
     box.addEventListener("pointermove", (e) => {
       const r = box.getBoundingClientRect();
       box.hover = (e.clientX - r.left) / r.width;
@@ -116,13 +130,13 @@ const Charts = (() => {
   }
 
   // True and learned residual over the last `window` seconds; the right edge is the current instant.
-  function timeChart(box, { points, series, unit, window: span, now }) {
+  function timeChart(box, { points, series, unit, window: span, now, floor = unit === "N" ? 0.5 : 0.1 }) {
     const [svg, w, h] = svgIn(box, `Missing wrench over time, ${unit}`);
     const tip = tooltip(box);
     const L = 46, R = w < 460 ? 72 : 118, T = 24, B = 36;
     const x0 = Math.max(0, now - span);
     const all = points.flatMap((p) => series.map((s) => p[s.field])).filter(Number.isFinite);
-    const peak = Math.max(...all.map(Math.abs), unit === "N" ? 0.5 : 0.1);
+    const peak = Math.max(...all.map(Math.abs), floor);
     const step = 10 ** Math.floor(Math.log10(peak));
     const limit = Math.ceil((peak * 1.1) / step) * step;
     const sx = (t) => L + ((t - x0) / span) * (w - L - R);
@@ -165,5 +179,51 @@ const Charts = (() => {
     if (box.hover !== undefined && box.hover !== null) box.hoverHandler(box.hover);
   }
 
-  return { errorChart, timeChart, sig };
+  // Curves over one common axis, linear scales, direct labels.
+  function lineChart(box, { xs, series, unit, xLabel }) {
+    const [svg, w, h] = svgIn(box, `${xLabel}, error in ${unit}. Arrow keys read the values`);
+    const tip = tooltip(box);
+    const L = 46, R = w < 460 ? 100 : 150, T = 24, B = 36;
+    const peak = Math.max(...series.flatMap((s) => s.values), 0.1);
+    const unitStep = 10 ** Math.floor(Math.log10(peak / 4));
+    const step = [1, 2, 2.5, 5, 10].map((m) => m * unitStep).find((s) => s * 4 >= peak * 1.05) || 10 * unitStep;
+    const top = 4 * step;
+    const x0 = xs[0], x1 = xs[xs.length - 1];
+    const sx = (x) => L + ((x - x0) / (x1 - x0)) * (w - L - R);
+    const sy = (v) => h - B - (v / top) * (h - T - B);
+    for (let i = 0; i <= 4; i++) {
+      const v = (top * i) / 4;
+      el(svg, "line", { x1: L, x2: w - R, y1: sy(v), y2: sy(v), class: i === 0 ? "zero" : "grid" });
+      el(svg, "text", { x: L - 7, y: sy(v) + 4, "text-anchor": "end" }, String(Number(v.toPrecision(3))));
+    }
+    el(svg, "text", { x: 0, y: 11 }, unit);
+    for (let x = Math.ceil(x0 / 10) * 10; x <= x1; x += 10) {
+      el(svg, "text", { x: sx(x), y: h - B + 16, "text-anchor": "middle" }, `${x > 0 ? "+" : ""}${x}`);
+    }
+    el(svg, "text", { x: w < 460 ? 0 : (L + w - R) / 2, y: h - 4, "text-anchor": w < 460 ? "start" : "middle" }, xLabel);
+    const cursor = el(svg, "line", { y1: T, y2: h - B, class: "cursor", visibility: "hidden", x1: 0, x2: 0 });
+    for (const s of series) {
+      el(svg, "polyline", {
+        points: s.values.map((v, i) => `${sx(xs[i]).toFixed(1)},${sy(v).toFixed(1)}`).join(" "),
+        fill: "none", style: `stroke:var(${s.color});stroke-width:2;stroke-dasharray:${s.dash ? "6 4" : "none"}`,
+      });
+    }
+    endLabels(svg, series.map((s) => ({ y: sy(s.values[s.values.length - 1]), color: s.color, name: s.name })), w - R + 2, T, h - B);
+    onHover(box, (at) => {
+      tip.hidden = at === null;
+      cursor.setAttribute("visibility", at === null ? "hidden" : "visible");
+      if (at === null) return;
+      const x = x0 + ((at * w - L) / (w - L - R)) * (x1 - x0);
+      let i = 0;
+      xs.forEach((v, k) => { if (Math.abs(v - x) < Math.abs(xs[i] - x)) i = k; });
+      cursor.setAttribute("x1", sx(xs[i]));
+      cursor.setAttribute("x2", sx(xs[i]));
+      fillTip(tip, `Command ${xs[i] > 0 ? "+" : ""}${xs[i]} points from hover`, series.map((s) => [s.color, `${s.values[i].toFixed(3)} ${unit}`, s.name]));
+      tip.style.left = at > 0.5 ? "auto" : `${at * 100}%`;
+      tip.style.right = at > 0.5 ? `${(1 - at) * 100}%` : "auto";
+    });
+    if (box.hover !== undefined && box.hover !== null) box.hoverHandler(box.hover);
+  }
+
+  return { errorChart, timeChart, lineChart, sig };
 })();

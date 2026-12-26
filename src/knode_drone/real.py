@@ -38,7 +38,11 @@ class RealModel:
         # Flights start with rotors at hover speed, hence at hover power.
         self.speeds = np.full(4, p.hover_command)
         self.voltage = p.loaded_voltage(soc, p.hover_power) if self.effects.battery else p.v_ref
-        self.thrusts = p.max_thrust * self.speeds**2
+        self.thrusts = self.thrust_at(self.speeds)
+
+    def thrust_at(self, speed: np.ndarray) -> np.ndarray:
+        """Thrust per motor at a normalized rotor speed."""
+        return self.params.max_thrust * speed * np.abs(speed)
 
     def power(self) -> float:
         """Total electrical power, proportional to the cube of rotor speed [W]."""
@@ -53,8 +57,7 @@ class RealModel:
 
     def static_thrust(self, command: np.ndarray) -> np.ndarray:
         """Steady-state thrust for a command, at the present voltage."""
-        w = self.target_speed(command)
-        return self.params.max_thrust * w * np.abs(w)
+        return self.thrust_at(self.target_speed(command))
 
     def step(self, command, rot, vel, omega, dt):
         """Return world-frame force and body-frame torque (gravity excluded)."""
@@ -62,7 +65,7 @@ class RealModel:
         target = self.target_speed(command)
         blend = 1 - np.exp(-dt / p.motor_tau) if self.effects.motor_lag else 1.0
         self.speeds = self.speeds + blend * (target - self.speeds)
-        self.thrusts = p.max_thrust * self.speeds * np.abs(self.speeds)
+        self.thrusts = self.thrust_at(self.speeds)
 
         if self.effects.battery:
             power = self.power()

@@ -63,7 +63,7 @@ deviation over 3 seeds.
 | Same, network on translation only (*) | 0.00245 ± 0.00001 | **0.0379 ± 0.0006** | **1.52 ± 0.00** |
 | Network only, with voltage | 0.00277 ± 0.00007 | 0.0584 ± 0.0037 | 2.90 ± 0.17 |
 
-- **The voltage matters.** Up to 0.5 s it cuts the error of the hybrid model by half or more,
+- **The voltage matters.** Up to 0.5 s it cuts the error of the hybrid model by 47-58%,
   and on batteries emptier than any in training it cuts it to about a quarter.
 - **At 2 s the network as designed does not help.** Its rotation branch mistakes the motor lag, which
   it cannot observe, for a rotation that amplifies itself, and long predictions blow up.

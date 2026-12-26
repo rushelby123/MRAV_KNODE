@@ -41,6 +41,7 @@ h3 { font-size: .95rem; }
 .number { border-top: 4px solid; padding-top: 4px; min-width: 0; }
 .number .who { font-size: .84rem; min-height: 2.6em; line-height: 1.3; }
 .number .big { font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; white-space: nowrap; }
+.number .big.long { font-size: 1.5rem; line-height: 1.53; }
 .number .sub { font-size: .8rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 #verdict { font-size: 1rem; min-height: 4.2em; }
 #verdict b { font-variant-numeric: tabular-nums; }
@@ -79,6 +80,8 @@ th:first-child, td:first-child { text-align: left; }
 .switch { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line); }
 .switch input[type=number] { width: 82px; padding: 3px 6px; }
 input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--real); }
+.battery input[type=range] { flex: 1; min-width: 110px; accent-color: var(--real); }
+.battery output, #gauge { font-variant-numeric: tabular-nums; }
 .plot { position: relative; height: 270px; margin-top: 6px; }
 .plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .plot text { font-size: 12px; fill: var(--ink-2); }
@@ -90,6 +93,7 @@ input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--real); }
 .tip i { display: inline-block; width: 12px; border-top: 3px solid; vertical-align: middle; margin-right: 6px; }
 details { margin-top: 8px; font-size: .86rem; }
 summary { cursor: pointer; }
+.tablewrap:focus-visible, .plot:focus-visible { outline: 3px solid var(--real); }
 .head { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: space-between; align-items: start; }
 @media (max-width: 900px) {
   .hero { grid-template-columns: 1fr; height: auto; max-height: none; min-height: 0; }
@@ -134,10 +138,27 @@ summary { cursor: pointer; }
         <label class="row small"><input id="keep" type="checkbox"> Keep ghosts with arrows</label>
         <label class="row small"><input id="side" type="checkbox"> Side by side</label>
       </div>
+      <div id="battery" class="battery" hidden>
+        <div class="row">
+          <label for="charge" class="small">Charge at start</label>
+          <input id="charge" type="range" min="5" max="100" step="1" value="70">
+          <output id="chargeValue" for="charge" class="small"></output>
+          <span id="gauge" class="small"></span>
+          <label id="lapseBox" class="row small" hidden><input id="lapse" type="checkbox" checked> Time-lapse: battery drains 20× faster</label>
+        </div>
+        <p id="powerNote" class="small" hidden></p>
+        <p id="voltageNote" class="small muted"></p>
+      </div>
       <p id="pushNote" class="small muted">The ghosts are not told about a push, so every one of them drifts while it lasts.</p>
     </div>
 
     <div class="card side">
+      <fieldset><legend>Drone</legend>
+        <div class="seg" id="platform">
+          <label><input type="radio" name="platform" value="hexarotor" checked><span>Hexarotor</span></label>
+          <label><input type="radio" name="platform" value="quadrotor"><span>Quadrotor with battery</span></label>
+        </div>
+      </fieldset>
       <div class="numbers">
         <div class="number" style="border-color:var(--physics)">
           <div class="who" id="who-physics"></div>
@@ -206,13 +227,13 @@ summary { cursor: pointer; }
       <p class="small" style="margin:4px 0 8px"><b>The table changes what the model believes. The switches change what the real drone does.</b></p>
       <div class="row" id="presets" role="group" aria-label="Presets"></div>
       <div class="tablewrap"><table id="errors"></table></div>
-      <p class="note muted" style="margin-top:8px">The input of this drone is the thrust of each rotor, so the thrust coefficient c_f changes nothing by itself: it matters only through the ratio c_t / c_f, the torque a rotor makes per newton.</p>
+      <p class="note muted" data-only="hexarotor" style="margin-top:8px">The input of this drone is the thrust of each rotor, so the thrust coefficient c_f changes nothing by itself: it matters only through the ratio c_t / c_f, the torque a rotor makes per newton.</p>
     </div>
     <div class="card">
       <h2>Extra dynamics of the real drone</h2>
       <p class="small muted" style="margin:4px 0 6px">The physics model knows none of these.</p>
       <div id="effects"></div>
-      <p class="note muted" style="margin-top:8px">Preset D follows the definition of the paper (eq. 28 and table I, d1 = d2 = 0.1): air drag and rotor friction act on the real drone. The thesis code puts the drag in the model instead.</p>
+      <p class="note muted" data-only="hexarotor" style="margin-top:8px">Preset D follows the definition of the paper (eq. 28 and table I, d1 = d2 = 0.1): air drag and rotor friction act on the real drone. The thesis code puts the drag in the model instead.</p>
     </div>
   </section>
 
@@ -237,6 +258,16 @@ summary { cursor: pointer; }
     </figure>
   </section>
 
+  <section class="block card" id="moreBox" data-only="quadrotor" hidden>
+    <details id="more">
+      <summary><h2 style="display:inline">More: error by distance from hover</h2></summary>
+      <h3 id="title-hover" style="margin-top:8px"></h3>
+      <p class="small muted">Vertical force the model gets wrong with the drone level and at rest, all four motors at the same settled command. 0 is the hover command of a full battery.</p>
+      <div class="plot" id="plot-hover"></div>
+      <details id="detail-hover"><summary>Show as table</summary><div class="tablewrap"><table id="table-hover"></table></div></details>
+    </details>
+  </section>
+
   <section class="block card" aria-label="Experiments">
     <div class="head">
       <h2>Experiments</h2>
@@ -256,7 +287,7 @@ summary { cursor: pointer; }
   <section class="block small muted">
     <details>
       <summary>About these numbers</summary>
-      <p>Everything on this page is a simulation: nothing was measured on a real drone. The drone is the thesis hexarotor (2.81 kg, six tilted rotors). The physics runs in the browser with the same equations and parameters as the Python code, and tests compare the two. The 3D view only draws the states it is given.</p>
+      <p>Everything on this page is a simulation: nothing was measured on a real drone. <span data-only="hexarotor">The drone is the thesis hexarotor (2.81 kg, six tilted rotors).</span><span data-only="quadrotor" hidden>The drone is a 1 kg quadrotor with a four-cell battery; its input is the motor command, 0 to 1.</span> The physics runs in the browser with the same equations and parameters as the Python code, and tests compare the two. The 3D view only draws the states it is given.</p>
       <p style="margin-top:6px">The observer (MO, or NeMO with the learned model) estimates the external force and torque from the motion alone. Without noise it lags by 10 ms. Errors of the physics model that it cannot explain appear in the estimate even when nobody pushes.</p>
     </details>
   </section>
@@ -266,7 +297,13 @@ summary { cursor: pointer; }
 /*__SCENE__*/
 </script>
 <script>
+/*__PHYSICS__*/
+</script>
+<script>
 /*__HEXAROTOR__*/
+</script>
+<script>
+/*__QUADROTOR__*/
 </script>
 <script>
 /*__LAB__*/

@@ -119,6 +119,7 @@ const Hexa = (() => {
   // One step of the physics model; `residual` is r(x, u, wExt) or null. Inputs are held.
   function step(dyn, x, u, wExt, residual, dt) {
     const base = matVec(dyn.allocation, u);
+    if (dyn.offset) for (let i = 0; i < 6; i++) base[i] += dyn.offset[i];
     if (wExt) for (let i = 0; i < 6; i++) base[i] += wExt[i];
     return rk4((s) => {
       let total = base;
@@ -173,6 +174,7 @@ const Hexa = (() => {
     const gyro = cross(w, [w[0] * J[0], w[1] * J[1], w[2] * J[2]]);
     const total = [...force, J[0] * derivative[10] + gyro[0], J[1] * derivative[11] + gyro[1], J[2] * derivative[12] + gyro[2]];
     const given = matVec(dyn.allocation, u);
+    if (dyn.offset) for (let i = 0; i < 6; i++) given[i] += dyn.offset[i];
     return total.map((v, i) => v - given[i] - (wExt ? wExt[i] : 0));
   }
 
@@ -284,13 +286,14 @@ const Hexa = (() => {
     };
   }
 
-  // The input filter of a model with motor lag: u_model = filter(u), once per sample.
-  function lagFilter(p, lag) {
+  // The input filter of a model with motor lag: u_model = filter(u), once per sample. It starts
+  // from `start`, by default the hover thrust of the hexarotor.
+  function lagFilter(p, lag, start) {
     let state = null;
     const blend = lag && lag.tau ? 1 - Math.exp(-p.dt / lag.tau) : 1;
     return (u) => {
       if (blend === 1) return u;
-      if (!state) state = Array(6).fill(hoverThrust(p));
+      if (!state) state = start ? [...start] : Array(6).fill(hoverThrust(p));
       state = state.map((v, i) => v + blend * (u[i] - v));
       return state;
     };

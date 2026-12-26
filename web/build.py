@@ -8,16 +8,26 @@ from pathlib import Path
 from knode_drone import hexarotor
 from knode_drone.controller import Gains
 from knode_drone.params import DroneParams
-from knode_drone.setup import PRESETS
+from knode_drone.setup import PRESETS, Setup
 from knode_drone.thesis import load_thesis_model
 from knode_drone.trajectories import ALTITUDE, MANEUVERS
 
 HERE = Path(__file__).parent
-SCRIPTS = ("scene/dist/scene.js", "hexarotor.js", "lab.js", "charts.js", "app.js")
+SCRIPTS = (
+    "scene/dist/scene.js",
+    "physics.js",
+    "hexarotor.js",
+    "quadrotor.js",
+    "lab.js",
+    "charts.js",
+    "app.js",
+)
+# Used until a trained quadrotor model is shipped: its setup is then the default.
+QUADROTOR_EFFECTS = {"air_drag": 0.1, "quadratic_thrust": 1, "saturation": 1, "battery": 1}
 
 
 def page_data() -> dict:
-    """Quadrotor data. The page does not show it yet; tests/test_web.py checks it."""
+    """Data of the previous quadrotor page, still checked by tests/test_web.py."""
     return {
         "params": DroneParams().to_dict(),
         "gains": Gains().to_dict(),
@@ -35,15 +45,35 @@ def models() -> list[dict]:
     return found
 
 
+def quadrotor_presets(shipped: list[dict]) -> dict:
+    """The first one is the default: the shipped setup without motor lag, if there is one."""
+    found = [m["setup"] for m in shipped if m["setup"]["platform"] == "quadrotor"]
+    plain = [s for s in found if "motor_lag" not in s["effects"]]
+    lagged = [s for s in found if "motor_lag" in s["effects"]]
+    fallback = Setup("quadrotor", effects=QUADROTOR_EFFECTS).to_dict()
+    presets = {"battery": plain[0] if plain else fallback, "perfect": Setup("quadrotor").to_dict()}
+    if lagged:
+        presets["lag"] = lagged[0]
+    return presets | {n: s.to_dict() for n, s in PRESETS.items() if s.platform == "quadrotor"}
+
+
 def lab_data() -> dict:
+    shipped = models()
     return {
         "hexarotor": {
             "params": asdict(hexarotor.HexaParams()),
             "maneuvers": hexarotor.MANEUVERS,
             "altitude": ALTITUDE,
         },
-        "presets": {name: setup.to_dict() for name, setup in PRESETS.items()},
-        "models": models(),
+        "quadrotor": {
+            "params": DroneParams().to_dict(),
+            "gains": Gains().to_dict(),
+            "maneuvers": MANEUVERS,
+            "altitude": ALTITUDE,
+            "presets": quadrotor_presets(shipped),
+        },
+        "presets": {n: s.to_dict() for n, s in PRESETS.items() if s.platform == "hexarotor"},
+        "models": shipped,
     }
 
 

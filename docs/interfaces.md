@@ -114,7 +114,8 @@ One JSON file per model, read by the page and by Python. Output is always the re
 `quadrotor-battery.*.json`. `web/build.py` inlines all of them; the page finds a model by `key` and `model`.
 They are written by `experiments/export_models.py`. Round weights to 7 significant digits.
 
-Extra keys: `thrust_range`, `validation`, `stopped`. Models trained with noise are only in `results/`, because
+Extra keys: `thrust_range`, `validation`, `stopped`, `version`. `on_progress` also reports the phases
+`flights` and `lag`, with `step`, `steps`, `elapsed` and no losses. Models trained with noise are only in `results/`, because
 they would share key and model name with the clean ones. `train` also accepts `runs_dir`, `config`, `force`.
 
 ## 4. Python API

@@ -8,7 +8,7 @@ Plan: `KNODE_LAB_PLAN.md`. Contracts: `docs/interfaces.md`. Branch: `feature/kno
 | 1 Hexarotor and old weights | merged, first review done |
 | 1 Renderer choice | merged: Three.js, 60 fps on the integrated GPU |
 | 2 Training, page, server | merged |
-| 3 Final scene, quadrotor, motor lag | page, scene and video merged; quadrotor models running |
+| 3 Final scene, quadrotor, motor lag | merged |
 | 4 README, GIF, final review | README and notes drafted |
 
 ## Findings
@@ -54,3 +54,13 @@ Plan: `KNODE_LAB_PLAN.md`. Contracts: `docs/interfaces.md`. Branch: `feature/kno
   with sensor noise early stopping keeps the linear start. Table in `results/lab.md`.
 - The paper architecture hardly improves rotation when the geometry is wrong (G, MG-2).
 - The cache ignores the code version: use `--fresh` after changing the training code.
+
+## Quadrotor and motor lag
+
+- The network beats the linear residual here: 0.049 against 0.12 m/s at 0.5 s, 0.27 against 1.1 at 2 s.
+- With the planned setup (drag 0.1) no model diverges, because that drag also damps the body rates at 12 1/s. A second
+  run with drag 0.002 was added to show the known failure: the paper model reaches 8.5 m/s at 2 s, motor speeds
+  as states 0.62, command history 0.68. Learned lag 0.032 s, true 0.03.
+- Correcting the translation only fails when the real rotation has unmodelled drag.
+- The commands reach 1.03 at most, so the command limits are hardly exercised.
+- Training a new setup: 56 s on the hexarotor, 61 s on the quadrotor.

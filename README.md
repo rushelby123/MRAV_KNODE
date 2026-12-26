@@ -79,19 +79,25 @@ sensor noise. Networks: mean over 3 seeds. "Paper network" is the architecture o
   squares recovers it, in about 5 s. The network adds nothing, and the lab says so.
 - **Nonlinear effects do.** With a battery and a quadratic thrust curve the network cuts the error of the
   linear residual by 59% at 0.5 s and by 75% at 2 s.
+- **Hidden states need a state.** With a 0.03 s motor lag and little drag, the networks of the paper take the lag for
+  negative damping and are off by 8.5 m/s after 2 s. With the motor speeds estimated as extra states, and a lag
+  learned from the data (0.032 s), the error is 0.62 m/s. A short history of commands does about as well.
 - **The learned model also improves the estimate of an external push.** In the video, the force error goes from
   0.54 to 0.06 N and the torque error from 0.09 to 0.01 N m. That run has no sensor noise: on the recorded
   flights, with the original thesis weights, noise of 0.005 on the velocities almost cancels the gain in force.
 
 All tables, rotation errors included: [`results/lab.md`](results/lab.md), from `experiments/export_models.py`.
 The earlier study on the battery, with position errors: [`results/battery.md`](results/battery.md).
+Motor lag: [`results/motor_lag.md`](results/motor_lag.md) and, with little drag,
+[`results/motor_lag_drag0.002.md`](results/motor_lag_drag0.002.md).
 
 ## Limits
 
 - Everything is validated in simulation, not on a real drone. A realistic picture is not validation: the
   scene only draws what the simulators compute. The quadrotor parameters are plausible, not identified.
 - The hexarotor takes the rotor thrusts as input, as in the paper; on a real one they must be estimated.
-- A network without memory cannot recover hidden states such as the motor lag.
+- A network without memory cannot recover hidden states: the motor lag works because its form, a first-order
+  filter, is given and only its time constant is learned.
 - Predictions are not told about a push: while it lasts, every model drifts.
 - The physics must be written with PyTorch operations, and the sampling time must be uniform.
 

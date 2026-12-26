@@ -132,7 +132,7 @@ This project starts from the choices of the paper.
   the error at 2 s from 5.1 to 1.3 m on those flights.
 - The "translation only" model was added after that diagnosis, and it is the one in the page. The
   other four rows are the comparison planned from the start.
-- Possible next step: estimate the motor speed as an extra state, or give the network past commands.
+- Solved later in the lab: motor speeds as extra states, or a history of commands. See `results/motor_lag*.md`.
 - Training stops by itself after 50-150 epochs, in 1 to 7 minutes per model with nine in parallel.
 
 ## ROS 2

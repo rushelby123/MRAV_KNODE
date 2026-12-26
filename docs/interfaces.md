@@ -152,8 +152,8 @@ scene.render(timeSeconds);  scene.resize();  scene.dispose();
 scene.mode;                                     // "webgl" or "simple"
 ```
 
-Options of `create`, all optional: `ghostsWithWrench` (false), `wrenchScale` (metres of arrow per N,
-default 0.2), `quality` (0..3, automatic if missing). `scene.setGhostsWithWrench(bool)`: in overlay view the
+Options of `create`, all optional: `ghostsWithWrench` (false), `wrenchScale` (N per metre of arrow,
+default 5), `quality` (0..3, automatic if missing). `scene.setGhostsWithWrench(bool)`: in overlay view the
 ghosts are hidden while a wrench is drawn, unless this is on. `scene.info()` reports renderer, quality
 and frame rate.
 

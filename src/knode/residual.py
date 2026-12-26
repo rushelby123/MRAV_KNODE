@@ -285,7 +285,8 @@ def fit_network(
     start = best = validate()
     best_weights = snapshot()
     steps = sum(n for _, n, _ in stages)
-    done = 0
+    done = 0  # position on the progress bar, which skips what early stopping saves
+    taken = 0  # optimizer steps really made
     stopped = False
 
     def report(phase, loss):
@@ -320,6 +321,7 @@ def fit_network(
                 torch.nn.utils.clip_grad_norm_(parameters, 10.0)
                 optimizer.step()
                 done += 1
+                taken += 1
                 if i % check_every and i != iterations:
                     continue
             score = validate()
@@ -348,7 +350,7 @@ def fit_network(
         "physics": physics,
         "start": start,
         "best": best,
-        "iterations": done,
+        "iterations": taken,
         "stopped": stopped,
     }
     return exported, info

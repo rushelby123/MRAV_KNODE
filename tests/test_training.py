@@ -97,6 +97,18 @@ def test_hybrid_is_never_worse_than_its_linear_start(synthetic):
     assert np.array_equal(hybrid, predict({"linear": linear, "nets": []}, z))
 
 
+def test_early_stopping(synthetic):
+    train, validation = synthetic
+    linear = fit_linear(DYNAMICS, train)
+    seen = []
+    _, info = fit_network(
+        DYNAMICS, train, validation, linear, stages=((1, 500, 64),), lr=0.3, check_every=10,
+        patience=2, on_progress=seen.append,
+    )  # fmt: skip
+    assert info["iterations"] == 20
+    assert seen[-1]["step"] == 20 and seen[-1]["steps"] == 500
+
+
 def test_network_alone_learns(synthetic):
     train, validation = synthetic
     nets, info = fit_network(

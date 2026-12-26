@@ -17,3 +17,4 @@ Plan: `KNODE_LAB_PLAN.md`. Contracts: `docs/interfaces.md`. Branch: `feature/kno
 - With an external wrench, the true parameters do not reproduce the recordings: 0.015 m/s and 0.040 rad/s
   at 0.5 s, 0.91 m/s at 2 s. In free flight they do. The cause is open.
 - A least-squares linear residual reaches 3e-5 m/s at 0.5 s in free flight, better than in the plan.
+- Request added: the video shows the external wrench, true and estimated (MO and NeMO). Contract sections 6-7.

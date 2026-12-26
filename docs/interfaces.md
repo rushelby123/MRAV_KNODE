@@ -155,7 +155,36 @@ with the same interface. The scene never computes physics.
                      "frames": [[t, x, y, z, qw, qx, qy, qz, rotor speeds...]]}}}
 ```
 
-## 7. Colours
+**External wrench.** Force and torque, true and estimated, drawn on the solid drone:
+
+```js
+scene.setWrench("real",    { force: [x, y, z], torque: [x, y, z] });  // applied, body frame, N and N m
+scene.setWrench("physics", { force, torque });   // estimated by the observer with the physics model
+scene.setWrench("learned", { force, torque });   // estimated with the learned residual
+scene.setWrench("real", null);                   // hide
+```
+
+Force is a straight arrow from the center of mass, torque a curved arrow around its axis. Both use the
+colour of their source; the true one is solid and thicker, the estimates are thinner and drawn beside
+it. One fixed scale for all sources, printed on screen (for example "1 m = 5 N"), with the values in N.
+Below 0.1 N or 0.05 N m nothing is drawn. The simple mode draws them too.
+
+In a trajectory file, each drone may have `"wrench": [[t, fx, fy, fz, tx, ty, tz], ...]` on the same
+times as `frames`: applied for `real`, estimated for the others.
+
+## 7. External-wrench observer
+
+Momentum-based observer of the paper (section II-C and IV), in `knode_drone.observer`:
+
+    w_hat = K_I (rho - rho_hat),   d rho_hat/dt = M_b * dv_model(x, u, w_hat, residual),   rho = M_b v
+
+`observe(dynamics, states, inputs, dt, gain, residual=None) -> (N, 6)`, body frame. Without a residual it is
+the MO of the paper, with it the NeMO. It never sees the true wrench. Models are trained without
+external wrench. `fly_setup(..., wrench=profile)` applies a known push to the real drone, and
+`Flight` stores it as ground truth. Results report the RMSE of the estimate, force [N] and torque [N m],
+in hover and free flight, with and without a push: a good observer also reads zero when nobody pushes.
+
+## 8. Colours
 
 Real `#257de0` / dark `#338ced`, physics `#f47230` / `#e76624`, learned `#00b894` / `#00a888`, linear
 residual `#6a4ce2` / `#9887ef`. The colour follows the model, everywhere.

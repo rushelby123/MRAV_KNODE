@@ -1,10 +1,10 @@
-"""Traiettorie di riferimento: posizione, velocita' e accelerazione analitiche."""
+"""Reference trajectories: analytic position, velocity and acceleration."""
 
 from __future__ import annotations
 
 import numpy as np
 
-# Ogni asse: ampiezza [m], frequenza [Hz], fase [rad]. La quota oscilla intorno ad ALTITUDE.
+# Each axis: amplitude [m], frequency [Hz], phase [rad]. Height oscillates around ALTITUDE.
 ALTITUDE = 2.0
 MANEUVERS: dict[str, tuple[tuple[float, float, float], ...]] = {
     "hover": ((0, 0, 0), (0, 0, 0), (0, 0, 0)),
@@ -15,7 +15,7 @@ MANEUVERS: dict[str, tuple[tuple[float, float, float], ...]] = {
 
 
 def reference(maneuver, t: float, scale: float = 1.0):
-    """Riferimento al tempo t. `maneuver` e' un nome oppure una terna di assi come sopra."""
+    """Reference at time t. `maneuver` is a name or a triple of axes as above."""
     axes = MANEUVERS[maneuver] if isinstance(maneuver, str) else maneuver
     amp, freq, phase = np.array(axes, dtype=float).T
     w = 2 * np.pi * freq

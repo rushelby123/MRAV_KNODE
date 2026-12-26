@@ -1,44 +1,45 @@
-# Note di lavoro
+# Working notes
 
-## Modo di lavorare
+## Way of working
 
-- Ricavato da librerie Python precedenti dell'autore: `src/<pacchetto>`, `tests/`, `docs/`, `examples/`,
-  `pyproject.toml` con setuptools ed extra `dev`, `CHANGELOG.md`, licenza Apache-2.0.
-- Commit descrittivi in inglese, lavoro su branch e merge verso `main`.
-- Scelte non ricavate da lì: `uv` con lockfile, `ruff`, GitHub Actions.
+- Derived from the author's earlier Python libraries: `src/<package>`, `tests/`, `docs/`, `examples/`,
+  `pyproject.toml` with setuptools and a `dev` extra, `CHANGELOG.md`, Apache-2.0.
+- Descriptive commit messages, work on branches, merge into `main`. English only.
+- Choices not derived from there: `uv` with a lockfile, `ruff`, GitHub Actions.
 
-## Cosa si riusa dal codice del paper (`paper/`)
+## What is reused from the paper code (`paper/`)
 
-- Si riusano: la struttura della dinamica (`MRAV_known_dynamics`), i due rami separati per traslazione
-  e rotazione (`KNODE.forward`), RK4 con ingresso costante nel passo, la loss a più passi (`L_theta`).
-- Non si riusa il codice: ha parametri globali di modulo, un ciclo Python per ogni campione e parti
-  specifiche di Windows (`ctypes.windll`). La versione nuova lavora a batch e gira su CPU.
-- `paper/` contiene il codice originale spostato senza modifiche.
+- Reused: the structure of the dynamics (`MRAV_known_dynamics`), the two separate branches for
+  translation and rotation (`KNODE.forward`), RK4 with the input held over the step, the multi-step
+  loss (`L_theta`).
+- The code itself is not reused: module-level global parameters, one Python loop per sample, and
+  Windows-only calls (`ctypes.windll`). The new version is batched and runs on CPU.
+- `paper/` holds the original code, moved without changes.
 
-## Dove paper e codice pubblicato non coincidono
+## Where the paper and its published code differ
 
-| Voce | Paper | Codice |
+| Item | Paper | Code |
 |---|---|---|
-| Rete | 1 strato, 64 ReLU, per ramo | 3 strati, 32-128-16, per ramo |
+| Network, per branch | 1 layer, 64 ReLU | 3 layers, 32-128-16 |
 | Learning rate | 0.001 | 0.01 |
-| Orizzonti | 1, 25, 50 | 1, poi 10 |
-| Loss | errore di previsione a più passi (eq. 21) | lo stesso più un termine di dinamica inversa |
-| Residuo | sommato all'accelerazione | moltiplicato per `M^-1` e ruotato |
-| Dati | 9 voli da 20 s | 11 dataset, 10 s secondo il loro README |
+| Horizons | 1, 25, 50 | 1, then 10 |
+| Loss | multi-step prediction error (eq. 21) | the same plus an inverse-dynamics term |
+| Residual | added to the acceleration | multiplied by `M^-1` and rotated |
+| Data | 9 flights of 20 s | 11 datasets, 10 s according to their README |
 
-Qui si parte dalle scelte del paper.
+This project starts from the choices of the paper.
 
-## Scelte da rivedere con Gabriele
+## To review with Gabriele
 
-- **Loss.** L'integrale dell'eq. 21 contiene una delta di Dirac nei tempi di campionamento: si riduce alla
-  media dei quadrati degli errori sui campioni dell'orizzonte. È la forma implementata.
-- **Rami separati** per traslazione e rotazione: opzionali nella libreria.
-- **Nome**: `knode` è provvisorio.
-- **Repo**: la libreria vive in `MRAV_KNODE` su un branch, il codice del paper è in `paper/`.
+- **Loss.** The integral in eq. 21 contains a Dirac delta at the sampling times, so it reduces to the
+  mean squared error over the samples of the horizon. That is the form implemented here.
+- **Separate branches** for translation and rotation: optional in the library.
+- **Name**: `knode` is provisional.
+- **Repository**: the library lives in `MRAV_KNODE` on a branch; the paper code is in `paper/`.
 
-## Simulatori
+## Simulators
 
-- Con tutti gli effetti spenti il drone reale mantiene la spinta quadratica nel comando: l'errore di
-  linearizzazione del modello puro resta, ed è zero solo in hovering.
-- I parametri (1 kg, 4 celle, 1.5 Ah) sono plausibili ma non identificati su un drone vero.
-- Il comando nel log è quello chiesto dal controllore, prima della saturazione.
+- With every effect switched off the real drone still has thrust quadratic in the command: the
+  linearization error of the nominal model remains, and is zero only at hover.
+- Parameters (1 kg, 4 cells, 1.5 Ah) are plausible but not identified on a real drone.
+- The logged command is the one requested by the controller, before saturation.

@@ -1,4 +1,4 @@
-"""Quaternioni in convenzione MuJoCo: [w, x, y, z], dal corpo al mondo."""
+"""Quaternions in the MuJoCo convention: [w, x, y, z], body to world."""
 
 import numpy as np
 

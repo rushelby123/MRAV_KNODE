@@ -69,7 +69,7 @@ def test_motor_lag_switch():
     _step(instant, full)
     assert lag.thrusts[0] < 0.6 * P.max_thrust
     assert instant.thrusts[0] == pytest.approx(P.max_thrust)
-    _step(lag, full, 300)  # dieci costanti di tempo
+    _step(lag, full, 300)  # ten time constants
     assert lag.thrusts[0] == pytest.approx(P.max_thrust, rel=1e-3)
 
 

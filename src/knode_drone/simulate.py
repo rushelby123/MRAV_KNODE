@@ -1,4 +1,4 @@
-"""Simulazione: MuJoCo integra il corpo rigido, spinte e coppie arrivano da Python."""
+"""Simulation: MuJoCo integrates the rigid body, forces and torques come from Python."""
 
 from __future__ import annotations
 
@@ -28,14 +28,14 @@ _XML = """
 
 @dataclass
 class Flight:
-    """Log di un volo a 250 Hz. `state` = [pos, vel, quat(wxyz), omega nel corpo]."""
+    """Log of one flight at 250 Hz. `state` = [pos, vel, quat (wxyz), body-frame omega]."""
 
     time: np.ndarray
     state: np.ndarray
     command: np.ndarray
     voltage: np.ndarray
     soc: np.ndarray
-    thrust: np.ndarray  # spinta vera per motore: solo per i grafici, mai per il training
+    thrust: np.ndarray  # true thrust per motor: for plots only, never for training
 
     def save(self, path) -> None:
         np.savez_compressed(path, **{f.name: getattr(self, f.name) for f in fields(self)})
@@ -47,7 +47,7 @@ class Flight:
 
 
 class Simulator:
-    """Stesso corpo per i due modelli: cambia solo chi calcola forze e coppie."""
+    """Same body for both models: only the source of forces and torques changes."""
 
     def __init__(self, model):
         self.model = model
@@ -70,21 +70,21 @@ class Simulator:
         return np.concatenate([q[0:3], v[0:3], q[3:7], v[3:6]])
 
     def step(self, command: np.ndarray) -> None:
-        """Avanza di un campione tenendo fermo il comando."""
+        """Advance by one sample, holding the command."""
         d = self._data
         for _ in range(self.params.substeps):
             rot = quat_to_matrix(d.qpos[3:7])
             force, torque = self.model.step(
                 command, rot, d.qvel[0:3], d.qvel[3:6], self._mj.opt.timestep
             )
-            # Giunto libero: forza nel mondo, coppia nel corpo.
+            # Free joint: force in the world frame, torque in the body frame.
             d.qfrc_applied[0:3] = force
             d.qfrc_applied[3:6] = torque
             mujoco.mj_step(self._mj, d)
 
 
 def initial_state(maneuver="hover", scale: float = 1.0) -> np.ndarray:
-    """Stato in piano, gia' sulla traiettoria."""
+    """Level attitude, already on the trajectory."""
     pos, vel, _ = reference(maneuver, 0.0, scale)
     return np.concatenate([pos, vel, [1, 0, 0, 0], np.zeros(3)])
 
@@ -110,7 +110,7 @@ def fly(
     scale: float = 1.0,
     excitation: np.ndarray | None = None,
 ) -> Flight:
-    """Volo in anello chiuso. `excitation` (N x 4) si somma al comando del controllore."""
+    """Closed-loop flight. `excitation` (N x 4) is added to the controller command."""
     steps = round(duration / model.params.dt)
     controller = Controller(model.params)
 
@@ -123,5 +123,5 @@ def fly(
 
 
 def replay(model, commands: np.ndarray, state: np.ndarray, soc: float = 1.0) -> Flight:
-    """Volo in anello aperto: applica una sequenza di comandi gia' registrata."""
+    """Open-loop flight: apply a recorded command sequence."""
     return _run(model, state, soc, len(commands), lambda k, _: commands[k])

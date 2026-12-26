@@ -1,4 +1,4 @@
-"""Drone "reale": la verita' simulata, con gli effetti che il modello puro ignora."""
+"""The "real" drone: simulated truth, with the effects the nominal model ignores."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from .params import DroneParams
 
 @dataclass(frozen=True)
 class Effects:
-    """Un interruttore per ogni effetto. La curva di spinta quadratica resta sempre attiva."""
+    """One switch per effect. The quadratic thrust curve is always active."""
 
     battery: bool = True
     saturation: bool = True
@@ -24,7 +24,7 @@ class Effects:
 
 
 class RealModel:
-    """Stato interno: giri normalizzati (1 = massimo a batteria piena), carica, tensione."""
+    """Internal state: normalized rotor speeds (1 = maximum on a full battery), charge, voltage."""
 
     def __init__(self, params: DroneParams | None = None, effects: Effects | None = None):
         self.params = params or DroneParams()
@@ -35,13 +35,13 @@ class RealModel:
     def reset(self, soc: float = 1.0) -> None:
         p = self.params
         self.soc = soc
-        # Si parte in hovering: la potenza dipende dai giri, quindi e' quella di hovering.
+        # Flights start with rotors at hover speed, hence at hover power.
         self.speeds = np.full(4, p.hover_command)
         self.voltage = p.loaded_voltage(soc, p.hover_power) if self.effects.battery else p.v_ref
         self.thrusts = p.max_thrust * self.speeds**2
 
     def power(self) -> float:
-        """Potenza elettrica totale, proporzionale al cubo dei giri [W]."""
+        """Total electrical power, proportional to the cube of rotor speed [W]."""
         p = self.params
         return p.hover_power / 4 * float(np.sum(np.abs(self.speeds / p.hover_command) ** 3))
 
@@ -52,12 +52,12 @@ class RealModel:
         return u * self.voltage / self.params.v_ref
 
     def static_thrust(self, command: np.ndarray) -> np.ndarray:
-        """Spinta a regime per un comando, alla tensione attuale."""
+        """Steady-state thrust for a command, at the present voltage."""
         w = self.target_speed(command)
         return self.params.max_thrust * w * np.abs(w)
 
     def step(self, command, rot, vel, omega, dt):
-        """Restituisce forza nel mondo e coppia nel corpo (gravita' esclusa)."""
+        """Return world-frame force and body-frame torque (gravity excluded)."""
         p = self.params
         target = self.target_speed(command)
         blend = 1 - np.exp(-dt / p.motor_tau) if self.effects.motor_lag else 1.0

@@ -1,4 +1,4 @@
-"""Controllore geometrico semplice: PID in posizione, PD in assetto."""
+"""Simple geometric controller: PID on position, PD on attitude."""
 
 from __future__ import annotations
 
@@ -18,8 +18,8 @@ class Gains:
     k_att: float = 150.0
     k_rate: float = 22.0
     max_tilt: float = 0.9  # rad
-    max_load: float = 2.0  # spinta massima richiesta, in multipli del peso
-    max_torque: float = 0.8  # N m, rollio e beccheggio
+    max_load: float = 2.0  # maximum requested thrust, in multiples of the weight
+    max_torque: float = 0.8  # N m, roll and pitch
     max_torque_yaw: float = 0.05
 
     def to_dict(self) -> dict:
@@ -27,10 +27,10 @@ class Gains:
 
 
 class Controller:
-    """Conosce solo il modello puro: converte la spinta in comando con la retta di hovering.
+    """Knows only the nominal model: turns thrust into command with the hover tangent.
 
-    L'integrale compensa quello che il modello non sa, quindi con la batteria che cala
-    il comando sale da solo.
+    The integral makes up for what the model does not know, so the command rises
+    by itself as the battery drains.
     """
 
     def __init__(self, params: DroneParams | None = None, gains: Gains | None = None):

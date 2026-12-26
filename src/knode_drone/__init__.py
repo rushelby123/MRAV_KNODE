@@ -1,4 +1,4 @@
-"""Quadrirotore di prova: due simulatori con la stessa interfaccia e fisica diversa."""
+"""Demo quadrotor: two simulators with the same interface and different physics."""
 
 from .nominal import NominalModel
 from .params import DroneParams

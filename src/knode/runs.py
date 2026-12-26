@@ -36,7 +36,10 @@ from .residual import (
     STAGES,
     fit_linear,
     fit_network,
+    hover_input,
+    lag_filtered,
     layout,
+    learn_lag,
     rollout_error,
 )
 
@@ -363,13 +366,15 @@ def train(
 ) -> dict:
     """The exported model of docs/interfaces.md, section 3, from the cache if it is there.
 
+    With motor lag the model gets the estimated motor states: its inputs pass through a first-order
+    lag whose time constant is learned from the training and validation flights first
+    (results/motor_lag.md compares this with the alternatives).
+
     `data` holds "source" (generated, recorded-5e86b7e, recorded-main), "noise" (0 or 1) and
     "seed". A stopped run keeps its best weights and is saved with "stopped": true; asking for it
     again trains it from the start.
     """
     setup = identity(setup if isinstance(setup, Setup) else Setup.from_dict(setup))
-    if setup.effect("motor_lag"):
-        raise ValueError("training with motor lag is not supported yet")
     if model not in MODELS:
         raise ValueError(f"unknown model {model!r}, use one of {MODELS}")
     data = {"source": "generated", "noise": 0, "seed": 0} | dict(data or {})
@@ -399,6 +404,21 @@ def train(
                 fitted[split] = add_noise(flights[split], data["seed"] + len(split))
         dynamics = make_model_dynamics(setup)
         names, branches = layout(setup.platform)
+        lag = None
+        if setup.effect("motor_lag"):
+
+            def searching(step, steps):
+                if should_stop and should_stop():
+                    raise Stopped("stopped while the motor lag was learned: no model yet")
+                if on_progress:
+                    elapsed = time.perf_counter() - began
+                    on_progress({"phase": "lag", "step": step, "steps": steps, "elapsed": elapsed})
+
+            train_set, validation_set = fitted["train"], fitted["validation"]
+            tau = learn_lag(dynamics, train_set, validation_set, names, on_step=searching)
+            lag = {"tau": tau}
+            for split in ("train", "validation"):
+                fitted[split] = lag_filtered(fitted[split], tau, hover_input(dynamics))
         linear = None if model == "paper" else fit_linear(dynamics, fitted["train"], names)
         nets, info = [], {"stopped": False}
         if model != "linear":
@@ -426,7 +446,7 @@ def train(
             "inputs": list(names),
             "linear": linear,
             "nets": nets,
-            "lag": None,
+            "lag": lag,
         }
         exported["metrics"] = evaluate_model(
             setup, exported, flights, data["noise"], data["seed"], should_stop

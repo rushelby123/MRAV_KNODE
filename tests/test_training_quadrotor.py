@@ -347,3 +347,37 @@ def test_the_page_finds_the_shipped_quadrotor_models_by_key():
             capture_output=True, text=True, check=True,
         )  # fmt: skip
         assert out.stdout.strip() == m["key"]
+
+
+@pytest.mark.parametrize(("platform", "tau"), [("quadrotor", 0.03), ("hexarotor", 0.05)])
+def test_training_with_motor_lag_uses_the_estimated_motor_states(
+    platform, tau, tmp_path, monkeypatch
+):
+    base = QUADROTOR if platform == "quadrotor" else PRESETS["perfect"]
+    setup = replace(base, effects=base.effects | {"motor_lag": tau})
+    seen, linear = [], runs.fit_linear
+
+    def spy(dynamics, flights, names):
+        seen.extend(flights)
+        return linear(dynamics, flights, names)
+
+    monkeypatch.setattr(runs, "fit_linear", spy)
+    progress = []
+    model = runs.train(
+        setup, "linear", runs_dir=tmp_path, config=SMALL, on_progress=progress.append
+    )
+    assert model["lag"]["tau"] == pytest.approx(tau, rel=0.3)
+    flights = runs.generated_flights(setup, SMALL, runs_dir=tmp_path)
+    start = hover_input(make_model_dynamics(setup))
+    fed = lag_filtered(flights["train"], model["lag"]["tau"], start)
+    assert len(seen) == len(fed)
+    assert all(np.array_equal(a.command, b.command) for a, b in zip(seen, fed, strict=True))
+    assert model["metrics"] == runs.evaluate_model(setup, model, flights)
+    physics, ours = model["metrics"]["free"]["physics"], model["metrics"]["free"]["model"]
+    assert ours["linear"][1] < 0.5 * physics["linear"][1]
+    phases = {p["phase"] for p in progress}
+    assert {"flights", "lag", "linear"} <= phases
+    with pytest.raises(runs.Stopped):
+        runs.train(
+            setup, "linear", runs_dir=tmp_path, config=SMALL, force=True, should_stop=lambda: True
+        )

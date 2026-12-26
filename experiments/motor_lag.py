@@ -11,6 +11,13 @@ have no information about the lag.
 Every variant sees past and present commands only. Before the first command the motor state and the
 history hold the believed hover command. The exported variant is the one with the lowest error on
 the validation flights among those the format of docs/interfaces.md, section 3, can express.
+The motor states are what `knode.runs.train` does with a lag, so the page gets the three models of
+the lab trained that way.
+
+    uv run python experiments/motor_lag.py --drag 0.002  # the same with little air drag
+
+The second command repeats the study where the drag on the body rates hardly damps the drone, as
+on the quadrotor of the battery experiment; it writes results/motor_lag_drag0.002.* only.
 """
 
 from __future__ import annotations
@@ -44,7 +51,7 @@ from knode.residual import (  # noqa: E402
 )
 from knode_drone.platforms import make_model_dynamics  # noqa: E402
 from knode_drone.rigid import ModelDynamics  # noqa: E402
-from knode_drone.setup import Setup, key, run_hash  # noqa: E402
+from knode_drone.setup import Setup  # noqa: E402
 
 ROOT = Path(__file__).parents[1]
 SETUP = Setup(
@@ -127,13 +134,18 @@ def damping(model: dict, dynamics, flights) -> float:
     return float(np.mean(values))
 
 
+def with_drag(drag: float) -> Setup:
+    return replace(SETUP, effects={**SETUP.effects, "air_drag": drag})
+
+
 def run(job) -> dict:
-    name, seed, tau = job
+    name, seed, tau, drag = job
+    setup = with_drag(drag)
     torch.set_num_threads(1)
     began = time.perf_counter()
     _, source, has_linear, count = VARIANTS[name]
-    flights = runs.generated_flights(SETUP)
-    dynamics = make_model_dynamics(SETUP)
+    flights = runs.generated_flights(setup)
+    dynamics = make_model_dynamics(setup)
     physics = dynamics
     names, lag = QUADROTOR_INPUTS, None
     fed = flights
@@ -190,57 +202,37 @@ def table(rows: dict) -> list[str]:
     return lines
 
 
-def export(best: dict, flights: dict, seconds: float) -> Path:
-    """The first seed of the chosen variant, in the format of the lab."""
-    model = best["model"]
-    kind = "linear+network" if model["linear"] else "paper"
-    data = {"source": "generated", "noise": 0, "seed": 0}
-    exported = {
-        "format": 1,
-        "version": runs.CACHE_VERSION["quadrotor"],
-        "setup": SETUP.to_dict(),
-        "key": key(SETUP),
-        "model": kind,
-        "hash": run_hash(SETUP, data, kind, best["seed"]),
-        "inputs": model["inputs"],
-        "linear": model["linear"],
-        "nets": model["nets"],
-        "lag": model["lag"],
-        "metrics": runs.evaluate_model(SETUP, model, flights),
-        "data": data,
-        "seed": best["seed"],
-        "seconds": seconds,
-        "commit": runs.commit(),
-        "thrust_range": runs.thrust_range(flights),
-    }
-    from export_models import rounded
+def export() -> None:
+    """The models of the lab for this setup, first seed, and the files the page ships."""
+    from export_models import write_web_model
 
-    exported |= {k: rounded(exported[k]) for k in ("linear", "nets")}
-    for old in (ROOT / "web" / "models").glob("quadrotor-lag.*.json"):
-        old.unlink()
-    path = ROOT / "web" / "models" / f"quadrotor-lag.{kind}.json"
-    path.write_text(json.dumps(exported, separators=(",", ":")) + "\n")
-    return path
+    for kind in runs.MODELS:
+        model = runs.train(SETUP, kind, 0, force=True)
+        write_web_model("quadrotor-lag", model)
+        print("exported", kind, "tau", model["lag"]["tau"], model["seconds"], "s", flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--processes", type=int, default=2)
     parser.add_argument("--no-export", action="store_true")
+    parser.add_argument("--drag", type=float, default=SETUP.effects["air_drag"])
     args = parser.parse_args()
     torch.set_num_threads(1)
-    true_tau = SETUP.effect("motor_lag")
-    dynamics = make_model_dynamics(SETUP)
+    setup = with_drag(args.drag)
+    main_study = setup == SETUP
+    true_tau = setup.effect("motor_lag")
+    dynamics = make_model_dynamics(setup)
 
     # The time constant is identified on training and validation flights, once per data seed.
     taus = []
     for data_seed in SEEDS:
-        flights = runs.generated_flights(SETUP, seed=data_seed)
+        flights = runs.generated_flights(setup, seed=data_seed)
         taus.append(learn_lag(dynamics, flights["train"], flights["validation"], QUADROTOR_INPUTS))
         print(f"data seed {data_seed}: tau {taus[-1]:.4f} s (true {true_tau})", flush=True)
 
-    flights = runs.generated_flights(SETUP)
-    todo = [(name, seed, taus[0]) for name in VARIANTS for seed in SEEDS]
+    flights = runs.generated_flights(setup)
+    todo = [(name, seed, taus[0], args.drag) for name in VARIANTS for seed in SEEDS]
     results = []
     with mp.get_context("spawn").Pool(args.processes) as pool:
         for i, r in enumerate(pool.imap(run, todo, chunksize=1)):
@@ -277,7 +269,7 @@ def main():
         "# Motor lag on the quadrotor with battery",
         "",
         "Generated by `experiments/motor_lag.py`. The real drone has a quadratic thrust curve,",
-        "command limits, air drag (0.1), a battery and a motor lag of "
+        f"command limits, air drag ({args.drag}), a battery and a motor lag of "
         f"{true_tau} s on the rotor speeds.",
         "RMSE of the twist at the end of the horizon on test flights: `v` in m/s, `w` in rad/s.",
         "Networks: mean ± standard deviation over 3 seeds. Voltage held at its value at the start",
@@ -308,8 +300,8 @@ def main():
         "Validation score: error 0.5 s ahead on the validation flights, translation plus",
         "rotation, each as a fraction of the physics model's (2 = no better than physics).",
         "Damping: what the residual adds to d(roll, pitch acceleration)/d(their rate), 1/s. The",
-        f"true value from the air drag is {-0.1 / dynamics.inertia[0]:.1f}; a positive value is",
-        "negative damping.",
+        f"true value from the air drag is {-args.drag / dynamics.inertia[0]:.2g}; a positive value",
+        "is negative damping.",
         "",
         "| Variant | validation score | damping [1/s] |",
         "|---|---|---|",
@@ -319,16 +311,21 @@ def main():
         lines.append(f"| {label} | {scores[name]:.3g} | {cell(found)} |")
     lines += [
         "",
-        f"Exported to the page: **{VARIANTS[chosen][0]}**, the lowest validation score among the",
-        "variants the format can express. The command history cannot be expressed: the format has",
+        f"Lowest validation score among the variants the format can express: "
+        f"**{VARIANTS[chosen][0]}**.",
+        "The motor states are exported to the page (`knode.runs.train` with a motor lag)."
+        if main_study
+        else "Nothing is exported from this run.",
+        "The command history cannot be expressed: the format has",
         "no input name for a delayed command (something like `u0` of `d` samples before), and the",
         "page would have to keep the last commands.",
     ]
     out = ROOT / "results"
     out.mkdir(exist_ok=True)
-    (out / "motor_lag.md").write_text("\n".join(lines) + "\n")
+    name = "motor_lag" if main_study else f"motor_lag_drag{args.drag:g}"
+    (out / f"{name}.md").write_text("\n".join(lines) + "\n")
     report = {
-        "setup": SETUP.to_dict(),
+        "setup": setup.to_dict(),
         "true_tau": true_tau,
         "learned_tau": taus,
         "delays": list(DELAYS),
@@ -338,10 +335,12 @@ def main():
         "validation_scores": scores,
         "runs": [{k: v for k, v in r.items() if k != "model"} for r in results],
     }
-    (out / "motor_lag.json").write_text(json.dumps(report, indent=1) + "\n")
-    if not args.no_export:
-        best = next(r for r in results if r["variant"] == chosen and r["seed"] == 0)
-        print("exported", export(best, flights, best["seconds"]), flush=True)
+    (out / f"{name}.json").write_text(json.dumps(report, indent=1) + "\n")
+    if main_study and not args.no_export:
+        if chosen.startswith("states"):
+            export()
+        else:
+            print(f"not exported: {chosen} is not what knode.runs trains", flush=True)
 
 
 if __name__ == "__main__":

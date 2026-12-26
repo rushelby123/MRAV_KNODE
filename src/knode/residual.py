@@ -203,6 +203,7 @@ def learn_lag(
     dt=0.004,
     bounds=(0.002, 0.2),
     iterations: int = 14,
+    on_step=None,
 ) -> float:
     """The time constant of the motors, learned from the data [s].
 
@@ -223,7 +224,9 @@ def learn_lag(
     low, high = np.log(bounds)
     a, b = high - ratio * (high - low), low + ratio * (high - low)
     fa, fb = cost(a), cost(b)
-    for _ in range(iterations):
+    for step in range(iterations):
+        if on_step:
+            on_step(step + 1, iterations)
         if fa < fb:
             high, b, fb = b, a, fa
             a = high - ratio * (high - low)

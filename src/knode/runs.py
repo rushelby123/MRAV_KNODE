@@ -11,17 +11,20 @@ from __future__ import annotations
 
 import hashlib
 import json
+import multiprocessing as mp
 import os
 import subprocess
+import threading
 import time
 from collections.abc import Mapping
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
 import torch
 
-from knode_drone import hexarotor
+from knode_drone import hexarotor, trajectories
 from knode_drone.platforms import fly_setup, make_model_dynamics, pulses
 from knode_drone.recorded import load_recorded
 from knode_drone.rigid import normalize
@@ -30,17 +33,26 @@ from knode_drone.simulate import Flight
 
 from .residual import (
     HORIZONS,
-    INPUTS,
     STAGES,
     fit_linear,
     fit_network,
+    layout,
     rollout_error,
 )
 
 ROOT = Path(__file__).parents[2]
 MODELS = ("linear", "linear+network", "paper")
+# The run hash does not see the code. Bump these by hand when the same request must give another
+# result: CACHE_VERSION for training and scoring, FLIGHTS_VERSION for the generated flights. Cached
+# files without a version are version 1. The quadrotor has its own number, so that a change of its
+# training leaves the hexarotor results alone.
+CACHE_VERSION = {"hexarotor": 1, "quadrotor": 1}
+FLIGHTS_VERSION = {"hexarotor": 1, "quadrotor": 1}
+# Processes that generate flights.
+FLIGHT_PROCESSES = 3
 # Standard deviation of the sensor noise on [p, v, q, w], as in experiments/battery.py.
 NOISE = np.repeat([0.005, 0.03, 0.002, 0.02], [3, 3, 4, 3])
+VOLTAGE_NOISE = 0.05  # V, as in experiments/battery.py
 
 
 class Stopped(RuntimeError):
@@ -81,29 +93,45 @@ PUSH = (1.2, 1.2, 2.0, 0.2, 0.2, 0.2)
 SEEDS = {"train": 0, "validation": 1000, "free": 2000, "wrench": 3000}
 
 
-def scaled(name: str, amplitude: float, frequency: float):
+# The same for the quadrotor, whose yaw and roll torques are much weaker.
+QUADROTOR_PUSH = (1.0, 1.0, 1.5, 0.05, 0.05, 0.01)
+# Charges at takeoff of the generated flights of a drone with a battery.
+CHARGES = (0.3, 1.0)
+
+
+def identity(setup: Setup) -> Setup:
+    """The setup that names a model. The charge at takeoff changes from flight to flight, so any
+    charge above zero stands for "the drone has a battery", written as 1."""
+    if setup.effect("battery"):
+        return replace(setup, effects={**setup.effects, "battery": 1.0})
+    return setup
+
+
+def scaled(name: str, amplitude: float, frequency: float, platform: str = "hexarotor"):
     """A named maneuver with other size and speed; the body leans as much as the new one needs."""
 
     def change(axis):
         a, f, phase = axis
         return (amplitude * a, frequency * f, phase)
 
+    if platform == "quadrotor":
+        return tuple(change(a) for a in trajectories.MANEUVERS[name])
     axes = hexarotor.MANEUVERS[name]
     return hexarotor.lean([change(a) for a in axes[:3]], yaw=change(axes[5]))
 
 
-def _pushes(rng, seconds):
-    """Three smooth pushes of random direction, at most PUSH per axis."""
+def _pushes(rng, seconds, limit):
+    """Three smooth pushes of random direction, at most `limit` per axis."""
     items = []
     for k in range(3):
-        size = np.array(PUSH)
+        size = np.array(limit)
         items.append(
             (seconds * (0.1 + 0.3 * k), seconds * 0.2, rng.uniform(-1, 1, 6) * size),
         )
     return pulses(*items)
 
 
-def plan(split: str, config: Config, seed: int = 0) -> list[tuple]:
+def plan(split: str, config: Config, seed: int = 0, platform: str = "hexarotor") -> list[tuple]:
     """The flights of a split as (maneuver, seed, pushed). `seed` is the seed of the data."""
     first = SEEDS[split] + 10_000 * seed
     random = {
@@ -114,23 +142,88 @@ def plan(split: str, config: Config, seed: int = 0) -> list[tuple]:
     }[split]
     maneuvers = ["random"] * random
     if config.named and split == "train":
-        maneuvers += [scaled(*m) for m in TRAIN_NAMED]
+        maneuvers += [scaled(*m, platform) for m in TRAIN_NAMED]
     if config.named and split in ("free", "wrench"):
-        maneuvers += [scaled(*m) for m in TEST_NAMED]
+        maneuvers += [scaled(*m, platform) for m in TEST_NAMED]
     return [(m, first + i, split == "wrench") for i, m in enumerate(maneuvers)]
 
 
 def _fly(effects: Setup, maneuver, seed: int, pushed: bool, seconds: float) -> Flight:
-    """One flight inside the thrust limits: a draw that leaves them is replaced by another one."""
+    """One flight that the drone can do: a draw that fails is replaced by another one.
+
+    The hexarotor must stay inside its thrust limits. The quadrotor must stay off the ground, and
+    with a battery it takes off at a charge drawn from CHARGES, so that the voltage varies from
+    flight to flight.
+    """
+    hexa = effects.platform == "hexarotor"
     limit = hexarotor.HexaParams().max_thrust
     for attempt in range(20):
         # Steps of 100 keep the seeds of one split away from those of the others.
         draw = seed + 100 * attempt
-        wrench = _pushes(np.random.default_rng([draw, 1]), seconds) if pushed else None
-        flight = fly_setup(effects, maneuver, seconds, draw, wrench=wrench, excitation=1.0)
-        if flight.thrust.min() >= 0 and flight.thrust.max() <= limit:
+        drone = effects
+        if not hexa and effects.effect("battery"):
+            charge = float(np.random.default_rng([draw, 3]).uniform(*CHARGES))
+            drone = replace(effects, effects={**effects.effects, "battery": charge})
+        push = PUSH if hexa else QUADROTOR_PUSH
+        wrench = _pushes(np.random.default_rng([draw, 1]), seconds, push) if pushed else None
+        flight = fly_setup(drone, maneuver, seconds, draw, wrench=wrench, excitation=1.0)
+        if hexa:
+            fine = flight.thrust.min() >= 0 and flight.thrust.max() <= limit
+        else:
+            fine = flight.state[:, 2].min() > 0.1
+        if fine:
             return flight
-    raise RuntimeError(f"no flight inside the thrust limits (seed {seed}, effects {effects})")
+    raise RuntimeError(f"no usable flight (seed {seed}, effects {effects})")
+
+
+def _die_with_parent() -> None:
+    """In a process of the pool: end as soon as the parent is gone, however it ended."""
+    parent = mp.parent_process()
+
+    def watch():
+        parent.join()
+        os._exit(1)
+
+    threading.Thread(target=watch, daemon=True).start()
+
+
+def _fly_all(jobs: list[tuple], processes: int, on_progress=None, should_stop=None) -> list:
+    """`_fly` for every job, in the order of the jobs, whatever process made each flight."""
+    began = time.perf_counter()
+    flights = [None] * len(jobs)
+
+    def report(done):
+        if on_progress:
+            elapsed = time.perf_counter() - began
+            on_progress({"phase": "flights", "step": done, "steps": len(jobs), "elapsed": elapsed})
+
+    def check():
+        if should_stop and should_stop():
+            raise Stopped("stopped while the flights were generated: no model yet")
+
+    processes = min(processes, len(jobs), os.cpu_count() or 1)
+    # A daemonic process, like the workers of multiprocessing.Pool, cannot have children.
+    if processes < 2 or mp.current_process().daemon:
+        for i, job in enumerate(jobs):
+            check()
+            flights[i] = _fly(*job)
+            report(i + 1)
+        return flights
+    check()
+    pool = ProcessPoolExecutor(
+        processes, mp_context=mp.get_context("spawn"), initializer=_die_with_parent
+    )
+    try:
+        pending = {pool.submit(_fly, *job): i for i, job in enumerate(jobs)}
+        while pending:
+            done, _ = wait(pending, timeout=0.2, return_when=FIRST_COMPLETED)
+            for future in done:
+                flights[pending.pop(future)] = future.result()
+                report(len(jobs) - len(pending))
+            check()
+    finally:
+        pool.shutdown(cancel_futures=True)
+    return flights
 
 
 def _write(path: Path, write) -> None:
@@ -142,25 +235,35 @@ def _write(path: Path, write) -> None:
 
 
 def generated_flights(
-    setup: Setup, config: Config = Config(), seed: int = 0, runs_dir=None, should_stop=None
+    setup: Setup,
+    config: Config = Config(),
+    seed: int = 0,
+    runs_dir=None,
+    should_stop=None,
+    on_progress=None,
+    processes: int = FLIGHT_PROCESSES,
 ) -> dict:
     """{"train", "validation", "free", "wrench"}: lists of flights, cached on disk."""
-    effects = Setup(setup.platform, effects=setup.effects)
-    identity = {"setup": effects.to_dict(), "data": [config.seconds, config.train_random,
+    effects = identity(Setup(setup.platform, effects=setup.effects))
+    described = {"setup": effects.to_dict(), "data": [config.seconds, config.train_random,
                 config.validation_random, config.test_random, config.wrench_random,
                 int(config.named)]}  # fmt: skip
-    name = hashlib.sha256((key(effects) + json.dumps(identity["data"])).encode()).hexdigest()[:12]
+    version = FLIGHTS_VERSION[setup.platform]
+    if version != 1:
+        described["data"].append(version)
+    name = hashlib.sha256((key(effects) + json.dumps(described["data"])).encode()).hexdigest()[:12]
     path = Path(runs_dir or ROOT / "runs") / "flights" / f"{name}-{seed}.npz"
-    plans = {split: plan(split, config, seed) for split in SEEDS}
+    plans = {split: plan(split, config, seed, setup.platform) for split in SEEDS}
     parts = ("time", "state", "command", "voltage", "soc", "thrust", "wrench")
     if not path.exists():
-        arrays = {}
-        for split, items in plans.items():
-            for i, (maneuver, flight_seed, pushed) in enumerate(items):
-                if should_stop and should_stop():
-                    raise Stopped("stopped while the flights were generated: no model yet")
-                flight = _fly(effects, maneuver, flight_seed, pushed, config.seconds)
-                arrays |= {f"{split}/{i}/{p}": getattr(flight, p) for p in parts}
+        names = [f"{split}/{i}" for split, items in plans.items() for i in range(len(items))]
+        jobs = [(effects, *item, config.seconds) for items in plans.values() for item in items]
+        flights = _fly_all(jobs, processes, on_progress, should_stop)
+        arrays = {
+            f"{name}/{p}": getattr(flight, p)
+            for name, flight in zip(names, flights, strict=True)
+            for p in parts
+        }
         _write(path, lambda p: np.savez(p, **arrays))
     with np.load(path) as data:
         return {
@@ -179,10 +282,16 @@ def recorded_flights(source: str) -> dict:
 
 
 def add_noise(flights, seed: int) -> list[Flight]:
-    """The same flights seen by noisy sensors: only the state changes."""
-    rng = np.random.default_rng([seed, 2])
+    """The same flights seen by noisy sensors: the state and the voltage change."""
+    rng, volts = np.random.default_rng([seed, 2]), np.random.default_rng([seed, 4])
     return [
-        replace(f, state=normalize(f.state + rng.normal(size=f.state.shape) * NOISE))
+        replace(
+            f,
+            state=normalize(f.state + rng.normal(size=f.state.shape) * NOISE),
+            voltage=None
+            if f.voltage is None
+            else f.voltage + volts.normal(size=f.voltage.shape) * VOLTAGE_NOISE,
+        )
         for f in flights
     ]
 
@@ -258,19 +367,20 @@ def train(
     "seed". A stopped run keeps its best weights and is saved with "stopped": true; asking for it
     again trains it from the start.
     """
-    setup = setup if isinstance(setup, Setup) else Setup.from_dict(setup)
-    if setup.platform != "hexarotor":
-        raise ValueError("only the hexarotor can be trained for now")
+    setup = identity(setup if isinstance(setup, Setup) else Setup.from_dict(setup))
     if setup.effect("motor_lag"):
         raise ValueError("training with motor lag is not supported yet")
     if model not in MODELS:
         raise ValueError(f"unknown model {model!r}, use one of {MODELS}")
     data = {"source": "generated", "noise": 0, "seed": 0} | dict(data or {})
+    if setup.platform != "hexarotor" and data["source"] != "generated":
+        raise ValueError("the recordings are of the hexarotor")
+    version = CACHE_VERSION[setup.platform]
     identifier = run_hash(setup, data, model, seed)
     path = Path(runs_dir or ROOT / "runs") / identifier / "model.json"
     if path.exists() and not force:
         cached = json.loads(path.read_text())
-        if not cached.get("stopped"):
+        if not cached.get("stopped") and cached.get("version", 1) == version:
             return cached
 
     began = time.perf_counter()
@@ -278,7 +388,9 @@ def train(
     torch.set_num_threads(1)  # faster than several for tensors this small
     try:
         if data["source"] == "generated":
-            flights = generated_flights(setup, config, data["seed"], runs_dir, should_stop)
+            flights = generated_flights(
+                setup, config, data["seed"], runs_dir, should_stop, on_progress
+            )
         else:
             flights = recorded_flights(data["source"])
         fitted = dict(flights)
@@ -286,7 +398,8 @@ def train(
             for split in ("train", "validation"):
                 fitted[split] = add_noise(flights[split], data["seed"] + len(split))
         dynamics = make_model_dynamics(setup)
-        linear = None if model == "paper" else fit_linear(dynamics, fitted["train"])
+        names, branches = layout(setup.platform)
+        linear = None if model == "paper" else fit_linear(dynamics, fitted["train"], names)
         nets, info = [], {"stopped": False}
         if model != "linear":
             nets, info = fit_network(
@@ -295,6 +408,8 @@ def train(
                 fitted["validation"],
                 linear,
                 seed=seed,
+                names=names,
+                branches=branches,
                 stages=config.stages,
                 lr=config.lr,
                 check_every=config.check_every,
@@ -303,11 +418,12 @@ def train(
             )
         exported = {
             "format": 1,
+            "version": version,
             "setup": setup.to_dict(),
             "key": key(setup),
             "model": model,
             "hash": identifier,
-            "inputs": list(INPUTS),
+            "inputs": list(names),
             "linear": linear,
             "nets": nets,
             "lag": None,

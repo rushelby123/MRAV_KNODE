@@ -57,7 +57,7 @@
      ]
     },
     "validation_score": 0.08520546880095987,
-    "seconds": 0.045197649000328965
+    "seconds": 0.04342966999865894
    },
    "Least squares + u\u00b2": {
     "validation": {
@@ -103,7 +103,7 @@
      ]
     },
     "validation_score": 0.07785240155664086,
-    "seconds": 0.04923316400163458
+    "seconds": 0.04658370899960573
    },
    "Least squares + V\u00b7u": {
     "validation": {
@@ -149,7 +149,7 @@
      ]
     },
     "validation_score": 0.07239800722233393,
-    "seconds": 0.049503672000355436
+    "seconds": 0.04715231800037145
    },
    "Least squares + u\u00b2 and V\u00b7u": {
     "validation": {
@@ -195,7 +195,7 @@
      ]
     },
     "validation_score": 0.04260457225785605,
-    "seconds": 0.054644518000714015
+    "seconds": 0.05314471000019694
    },
    "Least squares + (V\u00b7u)\u00b2": {
     "validation": {
@@ -241,7 +241,7 @@
      ]
     },
     "validation_score": 0.040272781213420504,
-    "seconds": 0.04685658900052658
+    "seconds": 0.046401112000239664
    }
   }
  },
@@ -304,7 +304,7 @@
      ]
     },
     "validation_score": 0.09068658206135682,
-    "seconds": 0.041256935999626876
+    "seconds": 0.04086574999928416
    },
    "Least squares + u\u00b2": {
     "validation": {
@@ -350,7 +350,7 @@
      ]
     },
     "validation_score": 0.08028948054582043,
-    "seconds": 0.04871781799920427
+    "seconds": 0.0483932030001597
    },
    "Least squares + V\u00b7u": {
     "validation": {
@@ -396,7 +396,7 @@
      ]
     },
     "validation_score": 0.07728876903181879,
-    "seconds": 0.04720098799953121
+    "seconds": 0.046863408000717754
    },
    "Least squares + u\u00b2 and V\u00b7u": {
     "validation": {
@@ -442,7 +442,7 @@
      ]
     },
     "validation_score": 0.043694140885127145,
-    "seconds": 0.05688749799992365
+    "seconds": 0.05415060499944957
    },
    "Least squares + (V\u00b7u)\u00b2": {
     "validation": {
@@ -488,7 +488,7 @@
      ]
     },
     "validation_score": 0.04104149444985884,
-    "seconds": 0.04872362999958568
+    "seconds": 0.04649712899845326
    }
   }
  },
@@ -551,7 +551,7 @@
      ]
     },
     "validation_score": 0.40552923300531174,
-    "seconds": 0.04184490099942195
+    "seconds": 0.03958742900067591
    },
    "Least squares + u\u00b2": {
     "validation": {
@@ -597,7 +597,7 @@
      ]
     },
     "validation_score": 0.27033406905721796,
-    "seconds": 0.04906023900002765
+    "seconds": 0.04853300300055707
    },
    "Least squares + V\u00b7u": {
     "validation": {
@@ -643,7 +643,7 @@
      ]
     },
     "validation_score": 0.38086973635621024,
-    "seconds": 0.04903383800046868
+    "seconds": 0.04618373099947348
    },
    "Least squares + u\u00b2 and V\u00b7u": {
     "validation": {
@@ -689,7 +689,7 @@
      ]
     },
     "validation_score": 0.10607280530113683,
-    "seconds": 0.05455382199943415
+    "seconds": 0.054984096001135185
    },
    "Least squares + (V\u00b7u)\u00b2": {
     "validation": {
@@ -735,7 +735,7 @@
      ]
     },
     "validation_score": 0.08944413760915762,
-    "seconds": 0.047501454000666854
+    "seconds": 0.045776584000122966
    }
   }
  }

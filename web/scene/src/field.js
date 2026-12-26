@@ -177,18 +177,27 @@ export function buildField(anisotropy) {
   }
 
   // Far background: a fence and a tree line, so that motion has something to be seen against.
+  // A crown is three overlapping smooth spheres, with a slightly different green on each tree.
   const r = random(77);
   const crowns = [];
   const trunks = [];
+  const green = new THREE.Color();
   for (let i = 0; i < 150; i++) {
     const a = (i / 150) * 2 * Math.PI + r() * 0.04;
     const d = 26 + r() * 14;
     const h = 1.6 + r() * 2.4;
     const [x, y] = [d * Math.cos(a), d * Math.sin(a)];
-    crowns.push(new THREE.IcosahedronGeometry(h * 0.33, 1).scale(1, 1, 1.35).translate(x, y, h * 0.72));
-    trunks.push(new THREE.CylinderGeometry(0.08, 0.12, h * 0.5, 6).rotateX(Math.PI / 2).translate(x, y, h * 0.25));
+    green.setHSL(0.24 + r() * 0.05, 0.3 + r() * 0.1, 0.26 + r() * 0.08);
+    for (const [dx, dz, size] of [[0, 0.74, 0.34], [-0.17, 0.6, 0.25], [0.18, 0.62, 0.23]]) {
+      const blob = new THREE.IcosahedronGeometry(h * size, 3).scale(1, 1, 1.2);
+      blob.translate(x + dx * h * -Math.sin(a), y + dx * h * Math.cos(a), h * dz);
+      const colors = new Float32Array(blob.attributes.position.count * 3);
+      for (let k = 0; k < colors.length; k += 3) green.toArray(colors, k);
+      crowns.push(blob.setAttribute("color", new THREE.BufferAttribute(colors, 3)));
+    }
+    trunks.push(new THREE.CylinderGeometry(0.08, 0.12, h * 0.5, 8).rotateX(Math.PI / 2).translate(x, y, h * 0.25));
   }
-  add(mergeGeometries(crowns), standard({ color: 0x62804a, roughness: 1, flatShading: true }), [0, 0, 0], false);
+  add(mergeGeometries(crowns), standard({ vertexColors: true, roughness: 1 }), [0, 0, 0], false);
   add(mergeGeometries(trunks), standard({ color: 0x74604c, roughness: 1 }), [0, 0, 0], false);
   const posts = [];
   for (let i = -8; i <= 8; i++) {
@@ -202,4 +211,48 @@ export function buildField(anisotropy) {
   }
   add(mergeGeometries(posts), standard({ color: 0xc9cbc4, roughness: 0.7 }), [0, 0, 0], false);
   return field;
+}
+
+// Mark on the ground vertically below the real drone, with a plumb line up to it: the sun shadow
+// falls to one side, this one says where the drone is and, with its size and softness, how high.
+export function buildGroundMark(color) {
+  const group = new THREE.Group();
+  const map = texture(
+    128,
+    (ctx, n) => {
+      const soft = ctx.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+      soft.addColorStop(0, "rgba(0,0,0,1)");
+      soft.addColorStop(0.55, "rgba(0,0,0,0.75)");
+      soft.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = soft;
+      ctx.fillRect(0, 0, n, n);
+    },
+    1,
+  );
+  const flat = (params) => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, ...params });
+  const shade = new THREE.Mesh(new THREE.CircleGeometry(1, 40), flat({ map, opacity: 0.5 }));
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 56), flat({ color, opacity: 0.95 }));
+  const spot = new THREE.Mesh(new THREE.CircleGeometry(0.035, 20), flat({ color }));
+  const plumb = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, 1)]),
+    new THREE.LineDashedMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, dashSize: 0.02, gapSize: 0.015 }),
+  );
+  plumb.computeLineDistances();
+  shade.position.z = 0.008;
+  ring.position.z = spot.position.z = 0.01;
+  for (const o of [shade, ring, spot]) o.renderOrder = 1;
+  group.add(shade, ring, spot, plumb);
+  // `size`: radius of the mark for a drone at `pos`.
+  group.userData.place = (pos, size) => {
+    const height = Math.max(0, pos[2]);
+    group.position.set(pos[0], pos[1], 0);
+    shade.scale.setScalar(size * (1 + 0.12 * height));
+    shade.material.opacity = 0.62 / (1 + 0.18 * height);
+    ring.scale.setScalar(size);
+    spot.scale.setScalar(size / 0.45);
+    plumb.scale.z = Math.max(0.01, height - 0.2);
+    // Dashes of constant length although the line is scaled.
+    plumb.material.scale = plumb.scale.z;
+  };
+  return group;
 }

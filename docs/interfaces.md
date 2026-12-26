@@ -65,6 +65,11 @@ and JavaScript (`Lab.setupKey`) must agree; a test compares them.
 - `data.noise`: 0 or 1, multiplies the standard noise of `experiments/battery.py`.
 - `model`: `linear`, `linear+network`, `paper`, or `thesis` (the old weights, not trainable).
 
+**Battery and model identity.** The charge at takeoff changes from flight to flight, so it does not identify a
+model: for matching, any charge > 0 counts as `battery: 1`, which is what shipped models store and Train
+sends. Training flights start from different charges. A prediction holds the voltage measured at its start; the
+observer, which has no future to predict, reads the current one.
+
 **Which data for what** (decided after the first review):
 
 - Recorded flights only reproduce the thesis. Their rotor thrusts go from -113 to +116 N, while hover

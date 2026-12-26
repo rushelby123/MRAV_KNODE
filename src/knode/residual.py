@@ -90,9 +90,10 @@ def rollout_error(
     """RMSE of the twist at the end of each horizon, with the protocol of the lab plan.
 
     Predictions start every `every` samples (20 in the protocol) from index 5 and
-    receive the recorded inputs and wrench. `residual` is what `ModelDynamics` accepts, or an exported model. With `measured` (the same
-    flights seen by noisy sensors) predictions start from the measured state and are compared with
-    the true one. Returns {"linear": [m/s], "angular": [rad/s]}, one value per horizon.
+    receive the recorded inputs and wrench. `residual` is what `ModelDynamics` accepts, or an
+    exported model. With `measured` (the same flights seen
+    by noisy sensors) predictions start from the measured state and are compared with the true
+    one. Returns {"linear": [m/s], "angular": [rad/s]}, one value per horizon.
     """
     if isinstance(residual, dict):
         residual = residual_function(residual)

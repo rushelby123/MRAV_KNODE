@@ -351,7 +351,8 @@
       }
       server.job = null;
       server.error = answer.state === "failed" ? "Training failed: " + (answer.error || "unknown error") : answer.state === "stopped" ? "Training stopped." : "";
-      if (answer.state === "done") await fetchModel(job.key, job.model);
+      // A stopped training keeps its best weights: they are a usable model.
+      if (answer.state === "done" || (answer.state === "stopped" && answer.hash)) await fetchModel(job.key, job.model);
       await loadRuns();
       apply();
     }

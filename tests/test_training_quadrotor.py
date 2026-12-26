@@ -207,6 +207,14 @@ def test_parallel_flights_are_bit_identical(tmp_path):
     assert seen[0]["phase"] == "flights" and seen[0]["steps"] == 6
 
 
+def test_flights_keep_their_place_whatever_finishes_first():
+    # The first flight is much longer than the others, so it is the last to come back.
+    jobs = [(QUADROTOR, "hover", s, False, seconds) for s, seconds in enumerate((8.0, 0.5, 0.5))]
+    flights = runs._fly_all(jobs, 3)
+    assert [len(f.state) for f in flights] == [2000, 125, 125]
+    assert not np.array_equal(flights[1].command, flights[2].command)
+
+
 def test_stop_during_parallel_flights(tmp_path):
     seen = []
     began = time.perf_counter()

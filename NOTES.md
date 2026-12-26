@@ -50,3 +50,13 @@ This project starts from the choices of the paper.
   from `template.html`, `physics.js` and the Python parameters; a test fails if it is out of date.
 - The JavaScript physics matches Python within 1e-6 over 6 s, on states, commands, voltage and charge.
 - The battery drains 20 times faster than real time in the page only, and the page says so.
+
+## Library
+
+- RK4 is our own (a few lines, batched). `torchdiffeq` is only used in a test, as a reference.
+- The loss divides each state error by its typical one-step change times the horizon. Without it,
+  states with large units would dominate.
+- The last layer starts at zero, so an untrained model is exactly the physics model.
+- `Branch` covers both the separate translation/rotation networks of the paper and the choice of
+  which states are read and corrected.
+- Training uses one CPU thread by default: twelve threads were five times slower on these sizes.

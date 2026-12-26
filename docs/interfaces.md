@@ -127,7 +127,8 @@ knode.runs:           train(setup, model, seed, data, on_progress, should_stop) 
 `wrench`, `excitation` and the maneuver `"random"`; `Flight.wrench` holds the applied push. The model
 `thesis` has `seconds: null`. `knode.residual.predict` replaces `knode_drone.residuals.evaluate`: keep one
 implementation. With motor lag the hexarotor thrust is updated once per sample and then held:
-`T += (1 - exp(-dt / tau)) (u - T)`; JavaScript must do the same.
+`T += (1 - exp(-dt / tau)) (u - T)`; JavaScript must do the same. The filter starts from the hover thrust (true for the drone, believed
+for the model). In one preset, `metrics` of every shipped model use the same test flights.
 
 `on_progress` receives `{"phase", "step", "steps", "loss", "physics_loss", "elapsed"}`.
 

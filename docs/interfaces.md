@@ -176,8 +176,11 @@ scene.mode;                                     // "webgl" or "simple"
 
 Options of `create`, all optional: `ghostsWithWrench` (false), `wrenchScale` (N per metre of arrow,
 default 5), `quality` (0..3, automatic if missing). `scene.setGhostsWithWrench(bool)`: in overlay view the
-ghosts are hidden while a wrench is drawn, unless this is on. `scene.info()` reports renderer, quality
-and frame rate.
+ghosts are hidden while a wrench is drawn, unless this is on. `gapPanel` and `wrenchPanel` (true) show the two
+boxes with numbers, also `setGapPanel(bool)` and `setWrenchPanel(bool)`; the page hides the first, because it shows
+averaged distances of its own. `cameraZoom`, `cameraSway`, `cameraLookBelow` adjust the camera for videos.
+`scene.info()` reports renderer, quality, frame rate and `real`, the position of the drone as a fraction of
+its panel.
 
 World axes: x forward, y left, z up, metres, ground at z = 0. Without WebGL it falls back to `simple`,
 with the same interface. The scene never computes physics.

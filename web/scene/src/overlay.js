@@ -105,7 +105,8 @@ function nameTags(ctx, panel, entries, fontSize, minY) {
   const h = fontSize + 10;
   const tags = entries
     .map(({ drone, at }) => ({ drone, at, w: ctx.measureText(drone.label).width + 26 }))
-    .sort((a, b) => a.at.x - b.at.x);
+    // Drones closer than a few pixels keep the order they were given in, so tags do not swap.
+    .sort((a, b) => (Math.abs(a.at.x - b.at.x) < 4 ? 0 : a.at.x - b.at.x));
   const gap = 8;
   const rows = [[]];
   let used = 0;
@@ -137,6 +138,18 @@ function nameTags(ctx, panel, entries, fontSize, minY) {
       x += t.w + gap;
     }
   });
+}
+
+// Height of the real drone, beside the plumb line down to its ground mark.
+function heightTag(ctx, panel, pos) {
+  if (!(pos[2] > 0.5)) return;
+  const at = panel.project([pos[0], pos[1], Math.max(0.3, pos[2] - 0.75)]);
+  if (!at || at.y > panel.y + panel.h - 12) return;
+  const label = `${pos[2].toFixed(1)} m high`;
+  ctx.font = `600 12px ${FONT}`;
+  const w = ctx.measureText(label).width + 12;
+  pill(ctx, at.x + 6, at.y - 10, w, 20, "rgba(20,24,29,0.72)");
+  text(ctx, label, at.x + 12, at.y + 0.5, { size: 12, weight: 600, color: "#fff" });
 }
 
 function gapPanel(ctx, size, ghosts, full) {
@@ -188,7 +201,7 @@ function wrenchPanel(ctx, size, drones, wrenches, scale) {
   return h + (narrow ? 8 : 12);
 }
 
-export function drawOverlay(ctx, { panels, real, drones, wrenches, meter, size, dt, scale }) {
+export function drawOverlay(ctx, { panels, real, drones, wrenches, meter, size, dt, scale, gapBox, wrenchBox }) {
   ctx.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
   ctx.clearRect(0, 0, size.width, size.height);
   if (!real) return;
@@ -201,7 +214,7 @@ export function drawOverlay(ctx, { panels, real, drones, wrenches, meter, size, 
   const full = meter.update(Math.max(0, ...ghosts.map((g) => g.gap)), dt);
   const fontSize = size.width < 600 ? 12 : 14;
   // Drawn after the drones, but its height is needed to keep the name tags below it.
-  const reserved = wrenches.size ? (size.width < 600 ? 66 : 70) + 18 * wrenches.size : 0;
+  const reserved = wrenchBox && wrenches.size ? (size.width < 600 ? 66 : 70) + 18 * wrenches.size : 0;
 
   for (const panel of panels) {
     ctx.save();
@@ -229,6 +242,7 @@ export function drawOverlay(ctx, { panels, real, drones, wrenches, meter, size, 
       line(ctx, realAt, at, "#fff", 5);
       line(ctx, realAt, at, drone.color, 2.5);
     }
+    if (panel.drones.includes(real)) heightTag(ctx, panel, real.state.pos);
     if (wrenches.size && panel.drones.includes(real)) drawWrench(ctx, panel.project, real, drones, wrenches, scale);
     // Centre of mass of each drone: the two ends of the gap.
     for (const { drone, at } of [...entries].reverse()) dot(ctx, at, drone.color, drone === real ? 5 : 4);
@@ -247,6 +261,6 @@ export function drawOverlay(ctx, { panels, real, drones, wrenches, meter, size, 
       if (panel.y > 0) ctx.fillRect(panel.x, panel.y - 1, panel.w, 3);
     }
   }
-  if (panels.length === 1 && ghosts.length) gapPanel(ctx, size, ghosts, full);
-  if (wrenches.size) wrenchPanel(ctx, size, drones, wrenches, scale);
+  if (gapBox && panels.length === 1 && ghosts.length) gapPanel(ctx, size, ghosts, full);
+  if (wrenchBox && wrenches.size) wrenchPanel(ctx, size, drones, wrenches, scale);
 }

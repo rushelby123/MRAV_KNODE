@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>KNODE lab video frames</title>
+<!-- One frame of the GIF and of the MP4, 800 x 450 CSS pixels. record.mjs sets the time. -->
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 800px; height: 450px; overflow: hidden; background: #12161b; color: #f2f4f6;
+    font: 13px/1.25 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-variant-numeric: tabular-nums; }
+  header { position: absolute; left: 0; top: 0; width: 800px; height: 56px; padding: 8px 14px 0; }
+  h1 { font-size: 21px; line-height: 24px; }
+  #sub { color: #b9c2cc; font-size: 13px; }
+  #sim { position: absolute; right: 12px; top: 10px; border: 1.5px solid #ffd33d; color: #ffd33d;
+    border-radius: 5px; padding: 2px 8px; font-weight: 700; font-size: 12px; letter-spacing: 0.04em; }
+  #stage { position: absolute; left: 0; top: 56px; width: 800px; height: 270px; overflow: hidden; }
+  footer { position: absolute; left: 0; top: 326px; width: 800px; height: 124px; padding: 6px 14px 0; }
+  .note { position: absolute; left: 14px; right: 14px; bottom: 4px; color: #93a0ad; font-size: 10.5px; }
+  .real { --c: #338ced; } .physics { --c: #f47230; } .learned { --c: #00b894; }
+
+  #free .cards { display: flex; gap: 12px; }
+  .card { flex: 1; border-left: 7px solid var(--c); background: #1e252d; border-radius: 6px; padding: 6px 12px; }
+  .card b { font-size: 15px; }
+  .card .gap { font-size: 30px; font-weight: 800; line-height: 34px; color: var(--c); }
+  .card span { color: #b9c2cc; margin-left: 8px; font-size: 13px; }
+  #horizon { display: flex; align-items: center; gap: 10px; margin-top: 7px; font-size: 12.5px; }
+  #track { flex: 1; height: 7px; background: #2b343e; border-radius: 4px; overflow: hidden; }
+  #fill { height: 100%; background: #f2f4f6; }
+
+  #push table { position: absolute; left: 14px; top: 6px; width: 486px; border-collapse: collapse; }
+  #push th { color: #93a0ad; font-weight: 500; font-size: 11.5px; text-align: right; padding: 0 0 2px 8px; }
+  #push td { text-align: right; font-size: 17px; font-weight: 700; padding: 1px 0 1px 8px; white-space: nowrap; }
+  #push td:first-child, #push th:first-child { text-align: left; padding-left: 0; }
+  #push td:first-child { font-size: 13.5px; border-left: 7px solid var(--c); padding-left: 8px; }
+  #push td.err { color: var(--c); }
+  #charts { position: absolute; left: 514px; top: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <div id="sub"></div>
+  <div id="sim">SIMULATION</div>
+</header>
+<div id="stage"></div>
+<footer id="free">
+  <div class="cards">
+    <div class="card physics"><b>Physics model</b><div><output class="gap" id="gap-physics"></output><span>from the real drone</span></div></div>
+    <div class="card learned"><b>Physics + learned residual</b><div><output class="gap" id="gap-learned"></output><span>from the real drone</span></div></div>
+  </div>
+  <div id="horizon"><b id="horizon-label"></b><div id="track"><div id="fill"></div></div><output id="since"></output></div>
+  <div class="note">Learned residual: linear + network. Model errors: mass, inertia, rotor geometry (MG-1). No sensor noise.
+    These errors are linear, so the linear part alone already captures them.</div>
+</footer>
+<footer id="push" hidden>
+  <table>
+    <tr><th>External wrench</th><th>force</th><th>torque</th><th>force err.</th><th>torque err.</th></tr>
+    <tr class="real"><td>True push</td><td id="f-real"></td><td id="t-real"></td><td></td><td></td></tr>
+    <tr class="physics"><td>Estimate, physics only (MO)</td><td id="f-physics"></td><td id="t-physics"></td><td class="err" id="ef-physics"></td><td class="err" id="et-physics"></td></tr>
+    <tr class="learned"><td>Estimate, learned (NeMO)</td><td id="f-learned"></td><td id="t-learned"></td><td class="err" id="ef-learned"></td><td class="err" id="et-learned"></td></tr>
+  </table>
+  <canvas id="charts" width="544" height="196" style="width:272px;height:98px"></canvas>
+  <div class="note">NeMO: linear + network residual. Errors: mass, inertia, geometry (MG-1). No sensor noise. Arrow 1 m = 4 N, full arc 1 N m.</div>
+</footer>
+<script src="dist/scene.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const colors = { real: "#338ced", physics: "#f47230", learned: "#00b894" };
+  const keys = ["real", "physics", "learned"];
+  const scene = LabScene.create($("stage"), {
+    platform: "hexarotor", quality: 0, wrenchScale: 4, gapPanel: false, wrenchPanel: false,
+    cameraSway: false, cameraZoom: 0.6, cameraLookBelow: 0.22,
+  });
+  let runs = null;
+  const norm = (v) => Math.hypot(...v);
+  const minus = (a, b) => a.map((x, i) => x - b[i]);
+  const cm = (m) => (m < 0.001 ? "< 0.1 cm" : m < 0.1 ? `${(100 * m).toFixed(1)} cm` : `${Math.round(100 * m)} cm`);
+
+  function load(data) {
+    runs = data;
+    scene.setDrones(keys.map((key) => ({ key, label: data.free.drones[key].label, color: colors[key], ghost: key !== "real" })));
+  }
+
+  // Magnitudes of force and torque over the whole run, with a cursor at t.
+  function charts(run, t) {
+    const ctx = $("charts").getContext("2d");
+    ctx.setTransform(2, 0, 0, 2, 0, 0);
+    ctx.clearRect(0, 0, 272, 98);
+    const end = run.drones.real.frames.at(-1)[0];
+    [["force, N", 1, 0], ["torque, N m", 4, 50]].forEach(([title, from, top]) => {
+      const series = keys.map((k) => run.drones[k].wrench.map((w) => norm(w.slice(from, from + 3))));
+      const full = 1.1 * Math.max(...series.flat());
+      const x = (i) => (272 * i * run.dt) / end;
+      const y = (v) => top + 46 - (32 * v) / full;
+      ctx.fillStyle = "#1e252d";
+      ctx.fillRect(0, top + 1, 272, 47);
+      // True thick and first, the estimates over it.
+      series.forEach((s, k) => {
+        ctx.strokeStyle = colors[keys[k]];
+        ctx.lineWidth = k ? 1.5 : 4;
+        ctx.beginPath();
+        for (let i = 0; i < s.length; i += 3) ctx.lineTo(x(i), y(s[i]));
+        ctx.stroke();
+      });
+      ctx.fillStyle = "#b9c2cc";
+      ctx.font = "600 10.5px system-ui, sans-serif";
+      ctx.fillText(title, 5, top + 12);
+      ctx.fillStyle = "#fff";
+      ctx.fillRect((272 * t) / end - 0.75, top + 1, 1.5, 47);
+    });
+  }
+
+  // kind: "free" (same commands, no push) or "push". clock: seconds, only for the camera.
+  function frame(kind, t, clock) {
+    const run = runs[kind];
+    const i = Math.min(run.drones.real.frames.length - 1, Math.round(t / run.dt));
+    const free = kind === "free";
+    $("free").hidden = !free;
+    $("push").hidden = free;
+    $("title").textContent = free
+      ? "Same commands: who stays with the real drone?"
+      : "A push on the drone: how big does each model think it is?";
+    $("sub").textContent = free
+      ? `Each model predicts ${run.horizon} s ahead from the rotor thrusts alone, then restarts from the real state.`
+      : "A momentum observer estimates the push from the motion, using the physics model or the learned one.";
+    const restart = Math.floor(i * run.dt / run.horizon + 1e-9) * run.horizon;
+    for (const key of keys) {
+      const f = run.drones[key].frames;
+      scene.setState(key, { pos: f[i].slice(1, 4), quat: f[i].slice(4, 8), rotors: f[i].slice(8) });
+      const from = key === "real" ? Math.max(0, t - 0.8) : restart;
+      scene.setTrail(key, f.slice(Math.round(from / run.dt), i + 1).filter((_, k) => k % 4 === 0).map((r) => r.slice(1, 4)));
+      const w = run.drones[key].wrench[i];
+      scene.setWrench(key, free ? null : { force: w.slice(1, 4), torque: w.slice(4, 7) });
+    }
+    scene.render(clock);
+    const at = (key) => run.drones[key].frames[i].slice(1, 4);
+    if (free) {
+      for (const key of ["physics", "learned"]) $(`gap-${key}`).textContent = cm(norm(minus(at(key), at("real"))));
+      const since = i * run.dt - restart;
+      $("horizon-label").textContent = `Prediction horizon ${run.horizon} s`;
+      $("fill").style.width = `${(100 * since) / run.horizon}%`;
+      $("since").textContent = `${since.toFixed(1)} s ahead`;
+    } else {
+      const truth = run.drones.real.wrench[i];
+      for (const key of keys) {
+        const w = run.drones[key].wrench[i];
+        $(`f-${key}`).textContent = `${norm(w.slice(1, 4)).toFixed(2)} N`;
+        $(`t-${key}`).textContent = `${norm(w.slice(4, 7)).toFixed(2)} N m`;
+        if (key === "real") continue;
+        $(`ef-${key}`).textContent = `${norm(minus(w.slice(1, 4), truth.slice(1, 4))).toFixed(2)} N`;
+        $(`et-${key}`).textContent = `${norm(minus(w.slice(4, 7), truth.slice(4, 7))).toFixed(2)} N m`;
+      }
+      charts(run, i * run.dt);
+    }
+    return scene.mode;
+  }
+
+  window.video = { load, frame };
+})();
+</script>
+</body>
+</html>

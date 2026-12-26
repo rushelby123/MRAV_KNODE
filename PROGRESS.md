@@ -8,8 +8,8 @@ Plan: `KNODE_LAB_PLAN.md`. Contracts: `docs/interfaces.md`. Branch: `feature/kno
 | 1 Hexarotor and old weights | merged, first review done |
 | 1 Renderer choice | merged: Three.js, 60 fps on the integrated GPU |
 | 2 Training, page, server | merged |
-| 3 Final scene, quadrotor, motor lag | quadrotor page merged; scene and models running |
-| 4 README, GIF, final review | |
+| 3 Final scene, quadrotor, motor lag | page, scene and video merged; quadrotor models running |
+| 4 README, GIF, final review | README and notes drafted |
 
 ## Findings
 
@@ -33,12 +33,14 @@ Plan: `KNODE_LAB_PLAN.md`. Contracts: `docs/interfaces.md`. Branch: `feature/kno
 - Renderer: Three.js 0.170 in one 564 kB script. 60 fps at 1280x720 on Intel UHD, about 4 fps on software
   rendering, where the scene falls back to the simple view by itself.
 
-## For the final scene (wave 3)
+## Scene and video
 
-- Trees look faceted; the shadow of the drone on the ground is hard to find.
-- Rebuild the demo with `tests/data/trajectory_wrench.json`, a real run, and replace the synthetic screenshot.
-- The scene box "Distance from the real drone" shows instantaneous gaps next to the averaged numbers of the
-  page: add an option to hide it. The camera leaves the drone off centre in fast maneuvers and on phones.
+- `docs/images/lab.gif` (6.4 s, 6.8 MB) and `lab.mp4` (11.7 s, 5.2 MB) come from `node web/scene/record.mjs`: a
+  2 s prediction, then a known push with the true and the two estimated wrenches.
+- Error of the estimates in that run, force / torque: physics 0.54 N / 0.092 N m, linear + network 0.057 / 0.012,
+  thesis weights 0.069 / 0.092. The linear residual alone equals linear + network.
+- `trajectory.json` shows only two rotors turning in its first frame because the other recorded thrusts are
+  negative there.
 
 ## Page
 

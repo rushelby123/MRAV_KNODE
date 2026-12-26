@@ -7,11 +7,7 @@
 <style>
   body { margin: 0; background: #12161b; color: #e8ebef; font: 14px system-ui, sans-serif; }
   main { max-width: 1280px; margin: 0 auto; }
-  #wrap { position: relative; }
   #stage { width: 100%; height: min(720px, 80vh); min-height: 420px; overflow: hidden; }
-  #synthetic { position: absolute; right: 8px; bottom: 8px; z-index: 5; max-width: 45%; padding: 4px 8px;
-    background: #ffd33d; color: #14181d; font-weight: 700; border-radius: 6px; font-size: 13px; }
-  @media (max-width: 600px) { #synthetic { bottom: auto; top: 150px; left: 8px; right: auto; max-width: none; font-size: 12px; } }
   nav { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px; }
   button, select { font: inherit; padding: 4px 10px; }
   input[type=range] { flex: 1 1 160px; }
@@ -20,10 +16,7 @@
 </head>
 <body>
 <main>
-  <div id="wrap">
-    <div id="stage"></div>
-    <div id="synthetic" hidden>SYNTHETIC wrench: drawing test, not a result</div>
-  </div>
+  <div id="stage"></div>
   <nav>
     <button id="play">Pause</button>
     <input id="seek" type="range" min="0" step="0.016" value="0" aria-label="Time">
@@ -55,30 +48,13 @@
   });
   const drones = Object.entries(data.drones);
   scene.setDrones(drones.map(([key, d]) => ({ key, label: d.label, color: colors[key], ghost: d.ghost })));
-  const recorded = drones.some(([, d]) => d.wrench);
-
-  // SYNTHETIC profile, only to test the drawing when the file has no wrench. The two "estimates"
-  // are the truth delayed and shifted by arbitrary amounts: they say nothing about any model.
-  function synthetic(t) {
-    const bump = (a, b) => (t > a && t < b ? Math.sin((Math.PI * (t - a)) / (b - a)) ** 2 : 0);
-    return {
-      force: [5 * bump(0.5, 3) - 3 * bump(4, 6), -4 * bump(2, 5), 3 * bump(3.5, 5.5)],
-      torque: [0.35 * bump(2.5, 4.5), 0, 0.6 * bump(0.8, 3.6)],
-    };
-  }
-  const shift = (w, f, q) => ({ force: w.force.map((v, i) => v + f[i]), torque: w.torque.map((v, i) => v + q[i]) });
-  function wrenches(t, i) {
-    if (recorded) {
-      return drones.map(([key, d]) => {
-        const row = d.wrench && d.wrench[i];
-        return [key, row ? { force: row.slice(1, 4), torque: row.slice(4, 7) } : null];
-      });
-    }
-    return [
-      ["real", synthetic(t)],
-      ["physics", shift(synthetic(t - 0.12), [0.6, 0.3, -0.5], [0.05, 0.04, -0.06])],
-      ["learned", shift(synthetic(t - 0.1), [-0.4, -0.5, 0.5], [-0.05, 0.05, 0.05])],
-    ];
+  // Force and torque of the run: applied for the real drone, estimated for the others.
+  const hasWrench = drones.some(([, d]) => d.wrench);
+  function wrenches(i) {
+    return drones.map(([key, d]) => {
+      const row = d.wrench && d.wrench[i];
+      return [key, row ? { force: row.slice(1, 4), torque: row.slice(4, 7) } : null];
+    });
   }
 
   const duration = drones[0][1].frames.at(-1)[0];
@@ -90,6 +66,7 @@
   $("simple").checked = query.has("simple");
   $("wrench").checked = query.has("wrench");
   $("ghosts").checked = query.has("ghosts");
+  $("wrench").disabled = !hasWrench;
   $("note").textContent =
     `Same commands for every drone. The predictions (translucent) restart from the real state every ${data.horizon} s.`;
 
@@ -105,8 +82,7 @@
       scene.setTrail(key, d.frames.slice(Math.ceil(from / data.dt - 1e-6), i + 1).map((f) => f.slice(1, 4)));
     }
     const on = $("wrench").checked;
-    for (const [key, w] of wrenches(t, index(drones[0][1].frames, t))) scene.setWrench(key, on ? w : null);
-    $("synthetic").hidden = !on || recorded;
+    for (const [key, w] of wrenches(index(drones[0][1].frames, t))) scene.setWrench(key, on ? w : null);
     scene.render(t);
     $("seek").value = t;
     $("clock").textContent = `${t.toFixed(1)} s`;

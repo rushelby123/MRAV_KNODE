@@ -5,7 +5,7 @@ import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { FOV } from "./camera.js";
 import { buildDrone } from "./drone.js";
-import { buildField, buildSky, SUN } from "./field.js";
+import { buildField, buildGroundMark, buildSky, SUN } from "./field.js";
 
 // From best to cheapest. The automatic step-down moves down this list.
 export const QUALITY = [
@@ -101,13 +101,23 @@ export class WebGLView {
       const material = new LineMaterial({ color: drone.color, linewidth: drone.ghost ? 2.5 : 3.5, transparent: true, opacity: 0.85 });
       const trail = new Line2(new LineGeometry(), material);
       trail.frustumCulled = false;
+      const mark = drone.ghost ? null : buildGroundMark(drone.color);
       this.scene.add(model.group, trail);
-      this.drones.set(key, { model, trail, points: null });
+      if (mark) this.scene.add(mark);
+      this.drones.set(key, { model, trail, mark, points: null });
     }
   }
 
-  remove({ model, trail }) {
+  remove({ model, trail, mark }) {
     this.scene.remove(model.group, trail);
+    if (mark) {
+      this.scene.remove(mark);
+      mark.traverse((o) => {
+        o.geometry?.dispose();
+        o.material?.map?.dispose();
+        o.material?.dispose();
+      });
+    }
     model.dispose();
     trail.geometry.dispose();
     trail.material.dispose();
@@ -155,7 +165,10 @@ export class WebGLView {
     const r = this.renderer;
     r.setScissorTest(panels.length > 1);
     for (const panel of panels) {
-      for (const d of this.drones.values()) d.model.group.visible = d.trail.visible = false;
+      for (const d of this.drones.values()) {
+        d.model.group.visible = d.trail.visible = false;
+        if (d.mark) d.mark.visible = false;
+      }
       for (const drone of panel.drones) {
         const d = this.drones.get(drone.key);
         const [w, x, y, z] = drone.state.quat;
@@ -163,6 +176,10 @@ export class WebGLView {
         d.model.group.position.set(...drone.state.pos);
         d.model.group.quaternion.set(x, y, z, w);
         d.model.spin(drone.angles, drone.state.rotors || []);
+        if (d.mark) {
+          d.mark.visible = true;
+          d.mark.userData.place(drone.state.pos, 0.45 * follow.zoom);
+        }
         if (drone.trail.length > 1) {
           if (d.points !== drone.trail) {
             d.points = drone.trail;

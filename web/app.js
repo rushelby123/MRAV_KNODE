@@ -76,7 +76,7 @@
   }
 
   // ---------- scene ----------
-  const scene = LabScene.create($("stage"), { platform: config.platform, view: "overlay", simple: query.has("simple") });
+  const scene = LabScene.create($("stage"), { platform: config.platform, view: "overlay", simple: query.has("simple"), gapPanel: false });
   const colour = () => (dark.matches
     ? { real: "#338ced", physics: "#e76624", learned: "#00a888", linear: "#9887ef" }
     : { real: "#257de0", physics: "#f47230", learned: "#00b894", linear: "#6a4ce2" });

@@ -5,9 +5,9 @@ Plan: `KNODE_LAB_PLAN.md`. Contracts: `docs/interfaces.md`. Branch: `feature/kno
 | Wave | State |
 |---|---|
 | 0 Agents, contracts, fixture | done |
-| 1 Hexarotor and old weights | merged; first review running |
+| 1 Hexarotor and old weights | merged, first review done |
 | 1 Renderer choice | merged: Three.js, 60 fps on the integrated GPU |
-| 2 Training, page, server | |
+| 2 Training, page, server | training and page running |
 | 3 Final scene, quadrotor, motor lag | |
 | 4 README, GIF, final review | |
 
@@ -19,10 +19,15 @@ Plan: `KNODE_LAB_PLAN.md`. Contracts: `docs/interfaces.md`. Branch: `feature/kno
   `-d1 * gamma`, subtracted from all six wrench components. Without it: 0.015 m/s at 0.5 s.
 - `c_t / c_f` gives a rotor torque of 17.3 N m per N of thrust in the thesis parameters. That is not
   physically plausible; `c_t` alone (0.020 m) would be. To be checked by Gabriele. The lab keeps the thesis
-  value, because the recorded flights and the old weights depend on it.
+  value, because the recorded flights and the old weights depend on it. It also dominates roll and pitch:
+  up to 5.9 N m per N, against 0.37 from the arm. Cause: `ComputeAllocation` divides `kd` by `kf`.
+- Recorded thrusts are not physical (-113 to +116 N per rotor), so lab models use generated flights.
+- With velocity noise of 0.005 the NeMO force advantage almost vanishes at gain 100/s (2.64 against 2.74 N).
+- The linear fit reaches 3e-5 m/s with one-step differences as target, about 1.5e-3 with the recorded
+  accelerations, which is the value in the plan.
 - MG-2 weights: no convention found under which they beat the physics on the recordings. Not shown.
 - Observer on recorded tests 1-10, RMSE in N / N m: MO 0.737 / 0.278, NeMO with the old weights
-  0.200 / 0.278, true parameters 0.198 / 0.225. The old network helps on force, not on torque.
+  0.200 / 0.278. The filter lag alone gives 0.198 / 0.225, the floor at this gain. The old network helps on force, not on torque.
 - A least-squares linear residual reaches 3e-5 m/s at 0.5 s in free flight, better than in the plan.
 - Request added: the video shows the external wrench, true and estimated (MO and NeMO). Contract sections 6-7.
 - Renderer: Three.js 0.170 in one 564 kB script. 60 fps at 1280x720 on Intel UHD, about 4 fps on software

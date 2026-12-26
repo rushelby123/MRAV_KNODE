@@ -65,8 +65,16 @@ and JavaScript (`Lab.setupKey`) must agree; a test compares them.
 - `data.noise`: 0 or 1, multiplies the standard noise of `experiments/battery.py`.
 - `model`: `linear`, `linear+network`, `paper`, or `thesis` (the old weights, not trainable).
 
-Recorded flights are valid only when `effects` is empty. `Test_data_0` equals `Training_data_0`: leave it
-out of every new test set. New results use tests 1-3 (free flight) and 4-10 (external wrench).
+**Which data for what** (decided after the first review):
+
+- Recorded flights only reproduce the thesis. Their rotor thrusts go from -113 to +116 N, while hover
+  needs 4.9 N, and `recorded-5e86b7e` hides a friction that the lab drone does not have.
+- Every model shown in the lab, except `thesis`, is trained and tested on `generated` flights, with thrusts
+  inside the real limits. Test flights use other seeds and other maneuver parameters than training.
+- `Test_data_0` equals `Training_data_0`: leave it out of every new test set. New results on recordings use
+  tests 1-3 (free flight) and 4-10 (external wrench), and state the thrust range.
+- `effects` always apply to the real drone. For `D` this is the definition of the paper (eq. 28 and table I,
+  `d1 = d2 = 0.1`); the thesis code puts the drag in the model instead. The page says which one it uses.
 
 Presets: `perfect`, `M`, `G`, `MG-1`, `MG-2` set `errors` only, as in the plan. `D` is
 `effects {air_drag: 0.1, rotor_friction: 0.1}`; `MGD` is `D` plus the errors of `MG-1`.
@@ -95,6 +103,11 @@ One JSON file per model, read by the page and by Python. Output is always the re
 - `lag`: null, or `{"tau": s}`: the model filters `u` with a first-order lag before using it, in the
   physics and in the residual.
 - `metrics` are RMSE at the end of the horizon, linear [m/s] and angular [rad/s], on test flights.
+
+**Models shipped with the static page**: `web/models/<preset>.<model>.json`, for example
+`MG-1.linear.json`, `MG-1.linear+network.json`, `MG-1.paper.json`, `MG-1.thesis.json`, and
+`quadrotor-battery.*.json`. `web/build.py` inlines all of them; the page finds a model by `key` and `model`.
+They are written by `experiments/export_models.py`. Round weights to 7 significant digits.
 
 ## 4. Python API
 
@@ -196,6 +209,11 @@ the MO of the paper, with it the NeMO. It never sees the true wrench. Models are
 external wrench. `fly_setup(..., wrench=profile)` applies a known push to the real drone, and
 `Flight` stores it as ground truth. Results report the RMSE of the estimate, force [N] and torque [N m],
 in hover and free flight, with and without a push: a good observer also reads zero when nobody pushes.
+
+The page has its own JavaScript observer, checked against Python. A "Push the drone" control applies a
+known wrench. Predictions are not told about the push, so with a push every ghost drifts: say so on
+the page. Without noise the estimate lags by 1/K_I = 10 ms; this lag alone gives 0.198 N / 0.225 N m on the
+recorded tests, so it is the floor of the gain, not the quality of a model.
 
 ## 8. Colours
 

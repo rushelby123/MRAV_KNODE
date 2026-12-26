@@ -6,7 +6,7 @@ Plan: `KNODE_LAB_PLAN.md`. Contracts: `docs/interfaces.md`. Branch: `feature/kno
 |---|---|
 | 0 Agents, contracts, fixture | done |
 | 1 Hexarotor and old weights | merged; first review running |
-| 1 Renderer choice | running |
+| 1 Renderer choice | merged: Three.js, 60 fps on the integrated GPU |
 | 2 Training, page, server | |
 | 3 Final scene, quadrotor, motor lag | |
 | 4 README, GIF, final review | |
@@ -25,3 +25,10 @@ Plan: `KNODE_LAB_PLAN.md`. Contracts: `docs/interfaces.md`. Branch: `feature/kno
   0.200 / 0.278, true parameters 0.198 / 0.225. The old network helps on force, not on torque.
 - A least-squares linear residual reaches 3e-5 m/s at 0.5 s in free flight, better than in the plan.
 - Request added: the video shows the external wrench, true and estimated (MO and NeMO). Contract sections 6-7.
+- Renderer: Three.js 0.170 in one 564 kB script. 60 fps at 1280x720 on Intel UHD, about 4 fps on software
+  rendering, where the scene falls back to the simple view by itself.
+
+## For the final scene (wave 3)
+
+- Trees look faceted; the shadow of the drone on the ground is hard to find.
+- Rebuild the demo with `tests/data/trajectory_wrench.json`, a real run, and replace the synthetic screenshot.

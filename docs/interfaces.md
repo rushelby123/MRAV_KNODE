@@ -152,6 +152,11 @@ scene.render(timeSeconds);  scene.resize();  scene.dispose();
 scene.mode;                                     // "webgl" or "simple"
 ```
 
+Options of `create`, all optional: `ghostsWithWrench` (false), `wrenchScale` (metres of arrow per N,
+default 0.2), `quality` (0..3, automatic if missing). `scene.setGhostsWithWrench(bool)`: in overlay view the
+ghosts are hidden while a wrench is drawn, unless this is on. `scene.info()` reports renderer, quality
+and frame rate.
+
 World axes: x forward, y left, z up, metres, ground at z = 0. Without WebGL it falls back to `simple`,
 with the same interface. The scene never computes physics.
 

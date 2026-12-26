@@ -531,7 +531,7 @@
         const v = errorAt(r, "linear", h), w = errorAt(r, "angular", h);
         return v === null ? "—" : `${Charts.sig(v)} / ${Charts.sig(w)}`;
       };
-      return [box, name, setupName(r.setup), LABELS[r.model] || r.model, seconds(r.seconds), cell(0.1), cell(0.5), cell(2), String(r.seed ?? "—"), r.commit || "—"];
+      return [box, name, setupName(r.setup), (LABELS[r.model] || r.model) + (r.noise ? ", noisy sensors" : ""), seconds(r.seconds), cell(0.1), cell(0.5), cell(2), String(r.seed ?? "—"), r.commit || "—"];
     }));
     if (focusLabel) [...$("runs").querySelectorAll("input")].find((i) => i.getAttribute("aria-label") === focusLabel)?.focus();
     drawCompare();
@@ -579,8 +579,8 @@
       return `"${(/^[=+\-@]/.test(text) && typeof v !== "number" ? "'" + text : text).replace(/"/g, '""')}"`;
     };
     const horizons = [0.1, 0.5, 1, 2];
-    const head = ["hash", "name", "setup", "model", "seed", "seconds", "commit", ...horizons.flatMap((h) => [`linear_${h}s`, `angular_${h}s`])];
-    const lines = picked.map((r) => [r.hash, runName(r), Lab.setupKey(r.setup), r.model, r.seed, r.seconds, r.commit,
+    const head = ["hash", "name", "setup", "model", "noise", "seed", "seconds", "commit", ...horizons.flatMap((h) => [`linear_${h}s`, `angular_${h}s`])];
+    const lines = picked.map((r) => [r.hash, runName(r), Lab.setupKey(r.setup), r.model, r.noise ?? r.data?.noise ?? 0, r.seed, r.seconds, r.commit,
       ...horizons.flatMap((h) => [errorAt(r, "linear", h), errorAt(r, "angular", h)])]);
     download("runs.csv", "text/csv", [head, ...lines].map((l) => l.map(quote).join(",")).join("\n") + "\n");
   }

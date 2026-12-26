@@ -79,6 +79,10 @@ VARIANTS = {
     "history": ("(c) Command history, network", "history", False, 2),
     "history-linear": ("(c) Command history, linear + network", "history", True, 2),
 }
+LOW_DRAG_NOTE = """\
+Added after the planned study with drag 0.1, where no variant diverged: that drag also damps the
+body rates, at 12 1/s. The low drag was chosen to show the divergence known from
+`results/battery.md`, so read both files."""
 # The history is not one of the inputs that the exported format knows.
 EXPRESSIBLE = tuple(n for n, v in VARIANTS.items() if v[1] != "history")
 
@@ -276,6 +280,7 @@ def main():
         "of each prediction. Motor states and history are computed from past and present commands,",
         "starting from the believed hover command.",
         "",
+        *([] if main_study else [*LOW_DRAG_NOTE.split("\n"), ""]),
         "## Learned time constant",
         "",
         f"True: {true_tau} s. Learned on the training and validation flights of 3 data seeds: "

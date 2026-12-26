@@ -16,6 +16,10 @@ dependencies = ["numpy>=1.26", "torch>=2.4"]
 drone = ["mujoco>=3.2"]
 dev = ["pytest>=8", "ruff>=0.6", "torchdiffeq>=0.2.4", "mujoco>=3.2", "matplotlib>=3.8"]
 
+# Installed by default by `uv run` and `uv sync`, so that the lab starts on a fresh clone.
+[dependency-groups]
+dev = ["mujoco>=3.2"]
+
 [project.scripts]
 knode-lab = "knode_lab.server:main"
 

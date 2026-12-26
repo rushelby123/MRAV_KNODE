@@ -7,6 +7,10 @@ Networks: mean ± standard deviation over 3 seeds. Voltage held at its value at 
 of each prediction. Motor states and history are computed from past and present commands,
 starting from the believed hover command.
 
+Added after the planned study with drag 0.1, where no variant diverged: that drag also damps the
+body rates, at 12 1/s. The low drag was chosen to show the divergence known from
+`results/battery.md`, so read both files.
+
 ## Learned time constant
 
 True: 0.03 s. Learned on the training and validation flights of 3 data seeds: 0.0323, 0.0333, 0.0327 s. The models below use the first one.

@@ -46,7 +46,11 @@ STAGES = ((1, 1200, 256), (25, 150, 64), (50, 80, 64))
 
 
 def features(names, x, u, w_ext=None, voltage=None):
-    """Inputs of an exported model. `vb` is the velocity in the body frame, `vw` in the world."""
+    """Inputs of an exported model. `vb` is the velocity in the body frame, `vw` in the world.
+
+    `usq`, `Vu` and `Vusq` are u^2, V u and (V u)^2, V being the voltage: they are for least squares
+    with a known form (experiments/known_form.py), and the page does not know them.
+    """
     zeros = 0 * x[..., :6]
     w_ext = zeros if w_ext is None else w_ext + zeros
     groups = {
@@ -57,12 +61,16 @@ def features(names, x, u, w_ext=None, voltage=None):
         "f": w_ext[..., :3],
         "t": w_ext[..., 3:],
     }
+    if voltage is not None:
+        volts = (voltage + 0 * x[..., 0])[..., None]
+        groups |= {"Vu": volts * u, "Vusq": (volts * u) ** 2}
+    groups["usq"] = u**2
     columns = []
     for name in names:
+        if voltage is None and name.startswith(("voltage", "Vu")):
+            raise ValueError("this model needs the voltage")
         if name == "voltage":
-            if voltage is None:
-                raise ValueError("this model needs the voltage")
-            columns.append(voltage + 0 * x[..., 0])
+            columns.append(volts[..., 0])
         else:
             group = name.rstrip("0123456789")
             columns.append(groups[group][..., int(name[len(group) :])])

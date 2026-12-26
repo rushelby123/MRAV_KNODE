@@ -231,3 +231,18 @@ def test_verdict_says_when_the_learned_model_loses():
     ]
     assert said[0] == "Over the next 0.5 s the physics misses by 12 cm, the network by 1.0 cm."
     assert "more than the physics" in said[1] and "makes things worse" in said[1]
+
+
+def test_verdict_says_when_only_the_attitude_is_worse():
+    def case(angle):
+        numbers = {
+            "physics": {"dist": 0.12, "angle": 0.5},
+            "learned": {"dist": 0.01, "angle": angle},
+        }
+        return {"test": "short", "horizon": 0.5, "numbers": numbers, "name": "the network"}
+
+    worse, better = node({"kind": "keys", "setups": [], "verdicts": [case(1.5), case(0.2)]})[
+        "verdicts"
+    ]
+    assert worse.endswith("Its attitude is worse, though: 1.50° against 0.50°.")
+    assert "attitude" not in better

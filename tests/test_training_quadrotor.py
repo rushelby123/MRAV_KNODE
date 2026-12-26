@@ -384,3 +384,28 @@ def test_training_with_motor_lag_uses_the_estimated_motor_states(
         runs.train(
             setup, "linear", runs_dir=tmp_path, config=SMALL, force=True, should_stop=lambda: True
         )
+
+
+def test_known_form_features_recover_a_quadratic_thrust(tmp_path):
+    """Least squares on (V u)^2, as in experiments/known_form.py, with the voltage of the sample."""
+    names = QUADROTOR_INPUTS + [f"Vusq{i}" for i in range(4)]
+    truth = np.zeros((6, len(names)))
+    truth[2, -4:] = 0.01
+    residual_of = residual_function(
+        {"inputs": names, "linear": {"A": truth.tolist(), "b": [0.0] * 6}, "nets": []}, 15.0
+    )
+    x, u = np.zeros(13), np.array([0.4, 0.5, 0.6, 0.7])
+    x[6] = 1
+    assert residual_of(x, u)[2] == pytest.approx(0.01 * (15.0 * u @ (15.0 * u)))
+    with pytest.raises(ValueError, match="voltage"):
+        residual.features(names, x, u)
+    flights = runs.generated_flights(QUADROTOR, SMALL, runs_dir=tmp_path)
+    errors = []
+    for inputs in (QUADROTOR_INPUTS, names):
+        model = {
+            "inputs": inputs,
+            "linear": residual.fit_linear(DYNAMICS, flights["train"], inputs),
+            "nets": [],
+        }
+        errors.append(rollout_error(DYNAMICS, flights["free"], model)["linear"][1])
+    assert errors[1] < 0.7 * errors[0]

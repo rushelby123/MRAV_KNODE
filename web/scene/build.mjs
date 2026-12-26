@@ -12,7 +12,7 @@ await build({
   format: "iife",
   target: "es2020",
   legalComments: "none",
-  banner: { js: "/* LabScene. Includes three.js 0.170.0, MIT, (c) 2010-2024 three.js authors. See ASSETS.md. */" },
+  banner: { js: `/* LabScene. Includes three.js 0.170.0, under this licence:\n\n${readFileSync(here("THREE-LICENSE.txt"), "utf8").trim()}\n*/` },
   outfile: here("dist/scene.js"),
 });
 

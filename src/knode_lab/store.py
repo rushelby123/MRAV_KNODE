@@ -80,7 +80,9 @@ class Store:
 
     @staticmethod
     def listed(record: dict) -> dict:
-        return {k: record[k] for k in _LISTED}
+        data = record.get("data")
+        noise = data.get("noise", 0) if isinstance(data, dict) else 0
+        return {k: record[k] for k in _LISTED} | {"noise": noise}
 
     def records(self) -> list[dict]:
         """Every complete run, oldest first."""

@@ -245,3 +245,56 @@ def test_stop_while_generating_and_while_scoring(tmp_path):
     assert quick["stopped"] and quick["linear"] == full["linear"]
     assert quick["metrics"]["free"] != full["metrics"]["free"]
     assert (tmp_path / quick["hash"] / "model.json").exists()
+
+
+def test_noise_reaches_training_and_scoring(tmp_path, monkeypatch):
+    """Noisy tables would silently repeat the clean ones if either noise went missing."""
+    fitted, scored = [], []
+    linear, rollout = runs.fit_linear, runs.rollout_error
+
+    def spy_linear(dynamics, flights, *args):
+        fitted.append(flights)
+        return linear(dynamics, flights, *args)
+
+    def spy_rollout(dynamics, flights, residual, measured=None, every=20):
+        scored.append((flights, measured))
+        return rollout(dynamics, flights, residual, measured=measured, every=every)
+
+    monkeypatch.setattr(runs, "fit_linear", spy_linear)
+    monkeypatch.setattr(runs, "rollout_error", spy_rollout)
+    clean = runs.generated_flights(PRESETS["MG-1"], SMALL, runs_dir=tmp_path)
+    for noise in (0, 1):
+        runs.train(PRESETS["MG-1"], "linear", data={"noise": noise}, runs_dir=tmp_path,
+                   config=SMALL)  # fmt: skip
+    assert np.array_equal(fitted[0][0].state, clean["train"][0].state)
+    assert (fitted[1][0].state[:, 3] - clean["train"][0].state[:, 3]).std() > 0.02
+    assert [measured is None for _, measured in scored] == [True] * 4 + [False] * 4
+    for flights, measured in scored[4:]:
+        assert (measured[0].state[:, 3] - flights[0].state[:, 3]).std() > 0.02
+        assert any(np.array_equal(flights[0].state, clean[s][0].state) for s in ("free", "wrench"))
+
+
+def test_the_video_shows_the_push_it_declares():
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).parents[1] / "web" / "scene" / "runs.py"
+    spec = importlib.util.spec_from_file_location("scene_runs", path)
+    scene = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(scene)
+    data = scene.run("eight", scene.HORIZON, scene.PUSHES)
+    wrench = {k: np.array(d["wrench"])[:, 1:] for k, d in data["drones"].items()}
+    assert data["dt"] == 0.004 and len(wrench["real"]) == round(scene.SECONDS / 0.004)
+    assert np.linalg.norm(wrench["real"][:, :3], axis=1).max() == pytest.approx(3.0, abs=0.01)
+
+    def rmse(name, part):
+        return np.sqrt(((wrench[name] - wrench["real"])[:, part] ** 2).sum(1).mean())
+
+    force, torque = slice(0, 3), slice(3, 6)
+    # The numbers of the README.
+    assert [rmse("physics", force), rmse("learned", force)] == pytest.approx(
+        [0.543, 0.057], rel=0.03
+    )
+    assert [rmse("physics", torque), rmse("learned", torque)] == pytest.approx(
+        [0.092, 0.012], rel=0.05
+    )

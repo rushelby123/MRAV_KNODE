@@ -9,7 +9,7 @@ Plan: `KNODE_LAB_PLAN.md`. Contracts: `docs/interfaces.md`. Branch: `feature/kno
 | 1 Renderer choice | merged: Three.js, 60 fps on the integrated GPU |
 | 2 Training, page, server | merged |
 | 3 Final scene, quadrotor, motor lag | merged |
-| 4 README, GIF, final review | done except the final review, running |
+| 4 README, GIF, final review | done, final review closed |
 
 ## Findings
 
@@ -50,17 +50,28 @@ Plan: `KNODE_LAB_PLAN.md`. Contracts: `docs/interfaces.md`. Branch: `feature/kno
 
 ## Training
 
-- The linear residual wins or ties on all six hexarotor presets. The network on top of it adds nothing, and
+- In free flight the linear residual wins or ties on all six hexarotor presets. With a push and only the mass wrong
+  (M) the paper network is better at 2 s, 0.22 against 0.39 m/s. The network on top of the linear part adds nothing, and
   with sensor noise early stopping keeps the linear start. Table in `results/lab.md`.
 - The paper architecture hardly improves rotation when the geometry is wrong (G, MG-2).
-- The cache ignores the code version: use `--fresh` after changing the training code.
+- The cache has a version per platform, `CACHE_VERSION`: bump it after changing the training code.
 
 ## Quadrotor and motor lag
 
-- The network beats the linear residual here: 0.049 against 0.12 m/s at 0.5 s, 0.27 against 1.1 at 2 s.
+- The network beats the linear fit on raw inputs, but not least squares with `(V u)^2`, 0.052 and 0.20 m/s: 0.049 against 0.12 m/s at 0.5 s, 0.27 against 1.1 at 2 s.
 - With the planned setup (drag 0.1) no model diverges, because that drag also damps the body rates at 12 1/s. A second
   run with drag 0.002 was added to show the known failure: the paper model reaches 8.5 m/s at 2 s, motor speeds
   as states 0.62, command history 0.68. Learned lag 0.032 s, true 0.03.
 - Correcting the translation only fails when the real rotation has unmodelled drag.
 - The commands reach 1.03 at most, so the command limits are hardly exercised.
 - Training a new setup: 56 s on the hexarotor, 61 s on the quadrotor.
+
+## Final review
+
+- Numbers, splits, JavaScript, video and server confirmed. The conclusion "nonlinear effects need a network" was
+  wrong: corrected in the README after measuring it with `experiments/known_form.py`.
+- `uv run knode-lab` failed on a fresh clone without `mujoco`: it is now in the default dependency group.
+- Tests added for the errors that went unnoticed: noise in training and scoring, learned residual and command limits in the
+  hover chart, attitude in the verdict, the push in the video.
+- Not covered by a test: the ground check while generating flights, the size of the quadrotor push, the length of the
+  closed-loop average, the flights on which the lag is scored, a shift of one sample in the voltage.

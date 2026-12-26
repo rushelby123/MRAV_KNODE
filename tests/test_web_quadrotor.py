@@ -205,7 +205,8 @@ def test_error_by_distance_from_hover(soc):
     effects = {"quadratic_thrust": 1, "battery": 1, "saturation": 1, "payload": 0.1,
                "rotor_friction": 0.05}  # fmt: skip
     setup = Setup("quadrotor", {"mass": -0.05, "c_f": 0.1}, effects)
-    offsets = [-0.2, 0.0, 0.15, 0.3]
+    offsets = [-0.2, 0.0, 0.15, 0.3, 0.7]
+    learned = made_up_model() | {"lag": None}
     js = node(
         {
             "kind": "sweep",
@@ -213,6 +214,7 @@ def test_error_by_distance_from_hover(soc):
             "setup": setup.to_dict(),
             "soc": soc,
             "offsets": offsets,
+            "model": learned,
         }
     )
     true, dynamics = DroneParams(), make_model_dynamics(setup)
@@ -225,6 +227,12 @@ def test_error_by_distance_from_hover(soc):
             force, _ = model.step(u, np.eye(3), np.zeros(3), np.zeros(3), 0.004)
         missing = dynamics.mass * force[2] / (true.mass + 0.1) - dynamics.wrench(u)[2]
         assert row["physics"] == pytest.approx(abs(missing), abs=TOLERANCE)
+        x = np.zeros(13)
+        x[6] = 1
+        added = residual_function(learned, model.voltage)(x, u, np.zeros(6))[2]
+        assert abs(added) > 1e-3
+        assert row["learned"] == pytest.approx(abs(missing - added), abs=TOLERANCE)
+    assert true.hover_command + offsets[-1] > 1  # the last point is beyond the command limit
 
 
 def test_model_key_ignores_only_the_charge():

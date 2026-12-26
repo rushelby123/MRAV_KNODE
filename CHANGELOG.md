@@ -12,3 +12,4 @@
   server (`knode-lab`) that trains models from the page.
 - Added the hexarotor of the paper, its original weights and the momentum-based wrench observer.
 - Added the linear residual baseline, faster training with a cache, and `results/lab.md`.
+- Added least squares with a known form as a baseline for the quadrotor (`results/known_form.md`).

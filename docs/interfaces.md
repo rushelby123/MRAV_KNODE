@@ -154,7 +154,7 @@ errors are `{"error": "..."}` with a 4xx or 5xx status.
 | `POST /api/train` `{"setup", "model", "seed", "noise"}` | `{"job": "id"}`; one job at a time, otherwise 409 |
 | `GET /api/jobs/<id>` | `{"state": "running" / "done" / "stopped" / "failed", "progress": {}, "hash", "error"}` |
 | `POST /api/jobs/<id>/stop` | same as above |
-| `GET /api/runs` | list of `{"hash", "name", "setup", "model", "seed", "seconds", "metrics", "commit"}` |
+| `GET /api/runs` | list of `{"hash", "name", "setup", "model", "seed", "seconds", "metrics", "commit", "noise"}` |
 | `PATCH /api/runs/<hash>` `{"name"}` | the run |
 | `GET /api/runs.csv`, `/api/runs.json` `?hash=a&hash=b` | export |
 

@@ -59,8 +59,8 @@ if (input.kind === "flight") {
   out.commands = run.commands[run.commands.length - 1];
   out.history = run.history;
 } else if (input.kind === "sweep") {
-  const { params, setup, soc, offsets } = input;
-  out.rows = Q.hoverSweep(params, setup, soc, null, offsets);
+  const { params, setup, soc, offsets, model } = input;
+  out.rows = Q.hoverSweep(params, setup, soc, H.residualFunction(model), offsets);
 } else if (input.kind === "keys") {
   out.keys = input.setups.map(Lab.modelKey);
 }

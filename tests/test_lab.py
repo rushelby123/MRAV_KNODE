@@ -249,6 +249,7 @@ def test_train_load_rename_export_and_restart(tmp_path):
             "seconds",
             "metrics",
             "commit",
+            "noise",
         }
         assert json.loads((runs / identifier / "name.json").read_text()) == {"name": formula}
 

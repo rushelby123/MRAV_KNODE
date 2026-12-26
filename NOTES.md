@@ -11,7 +11,9 @@
 - From the first iteration: library, pendulum, battery experiment, ROS 2 chain in a container.
 
 **Does not work well**
-- On wrong parameters the network adds nothing to least squares. It pays only on the quadrotor.
+- On wrong parameters the network adds nothing to least squares. On the quadrotor it beats a linear fit on raw
+  inputs, but least squares with the term `(V u)^2` matches it at 0.5 s and beats it at 2 s
+  (`results/known_form.md`). Its merit is finding the form, not the accuracy.
 - The thesis weights do not improve rotation on flights with realistic thrusts, nor the estimate of the torque.
 - With velocity noise of 0.005 and gain 100/s, NeMO is hardly better than MO (2.64 against 2.74 N).
 

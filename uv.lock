@@ -476,6 +476,11 @@ drone = [
     { name = "mujoco" },
 ]
 
+[package.dev-dependencies]
+dev = [
+    { name = "mujoco" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "matplotlib", marker = "extra == 'dev'", specifier = ">=3.8" },
@@ -488,6 +493,9 @@ requires-dist = [
     { name = "torchdiffeq", marker = "extra == 'dev'", specifier = ">=0.2.4" },
 ]
 provides-extras = ["drone", "dev"]
+
+[package.metadata.requires-dev]
+dev = [{ name = "mujoco", specifier = ">=3.2" }]
 
 [[package]]
 name = "markupsafe"

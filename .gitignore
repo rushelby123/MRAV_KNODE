@@ -8,7 +8,6 @@ __pycache__/
 *.pdf
 *.png
 !docs/images/*.png
-!web/explainer/drawing-b.png
 /runs/
 .claude/worktrees/
 

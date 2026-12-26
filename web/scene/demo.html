@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KNODE lab scene demo</title>
+<style>
+  body { margin: 0; background: #12161b; color: #e8ebef; font: 14px system-ui, sans-serif; }
+  main { max-width: 1280px; margin: 0 auto; }
+  #wrap { position: relative; }
+  #stage { width: 100%; height: min(720px, 80vh); min-height: 420px; overflow: hidden; }
+  #synthetic { position: absolute; right: 8px; bottom: 8px; z-index: 5; max-width: 45%; padding: 4px 8px;
+    background: #ffd33d; color: #14181d; font-weight: 700; border-radius: 6px; font-size: 13px; }
+  @media (max-width: 600px) { #synthetic { bottom: auto; top: 150px; left: 8px; right: auto; max-width: none; font-size: 12px; } }
+  nav { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px; }
+  button, select { font: inherit; padding: 4px 10px; }
+  input[type=range] { flex: 1 1 160px; }
+  p { margin: 0 10px 10px; color: #aab3bd; }
+</style>
+</head>
+<body>
+<main>
+  <div id="wrap">
+    <div id="stage"></div>
+    <div id="synthetic" hidden>SYNTHETIC wrench: drawing test, not a result</div>
+  </div>
+  <nav>
+    <button id="play">Pause</button>
+    <input id="seek" type="range" min="0" step="0.016" value="0" aria-label="Time">
+    <span id="clock"></span>
+    <select id="view" aria-label="View"><option value="overlay">Overlay</option><option value="side">Side by side</option></select>
+    <label><input id="wrench" type="checkbox"> External wrench</label>
+    <label><input id="ghosts" type="checkbox"> Keep predictions with wrench</label>
+    <label><input id="simple" type="checkbox"> Simple view</label>
+    <span id="info"></span>
+  </nav>
+  <p id="note"></p>
+</main>
+<script src="dist/scene.js"></script>
+<script src="dist/demo-data.js"></script>
+<script>
+// Plays the recorded flight with window.LabScene.
+// URL options, used by the checks: ?t=3.2 (paused there), view=side, simple, wrench, ghosts, quality=0..3
+(() => {
+  const data = window.LAB_TRAJECTORY;
+  const colors = { real: "#257de0", physics: "#f47230", learned: "#00b894", linear: "#6a4ce2" };
+  const query = new URLSearchParams(location.search);
+  const $ = (id) => document.getElementById(id);
+  const scene = LabScene.create($("stage"), {
+    platform: data.platform,
+    view: query.get("view") || "overlay",
+    simple: query.has("simple"),
+    ghostsWithWrench: query.has("ghosts"),
+    quality: query.has("quality") ? Number(query.get("quality")) : undefined,
+  });
+  const drones = Object.entries(data.drones);
+  scene.setDrones(drones.map(([key, d]) => ({ key, label: d.label, color: colors[key], ghost: d.ghost })));
+  const recorded = drones.some(([, d]) => d.wrench);
+
+  // SYNTHETIC profile, only to test the drawing when the file has no wrench. The two "estimates"
+  // are the truth delayed and shifted by arbitrary amounts: they say nothing about any model.
+  function synthetic(t) {
+    const bump = (a, b) => (t > a && t < b ? Math.sin((Math.PI * (t - a)) / (b - a)) ** 2 : 0);
+    return {
+      force: [5 * bump(0.5, 3) - 3 * bump(4, 6), -4 * bump(2, 5), 3 * bump(3.5, 5.5)],
+      torque: [0.35 * bump(2.5, 4.5), 0, 0.6 * bump(0.8, 3.6)],
+    };
+  }
+  const shift = (w, f, q) => ({ force: w.force.map((v, i) => v + f[i]), torque: w.torque.map((v, i) => v + q[i]) });
+  function wrenches(t, i) {
+    if (recorded) {
+      return drones.map(([key, d]) => {
+        const row = d.wrench && d.wrench[i];
+        return [key, row ? { force: row.slice(1, 4), torque: row.slice(4, 7) } : null];
+      });
+    }
+    return [
+      ["real", synthetic(t)],
+      ["physics", shift(synthetic(t - 0.12), [0.6, 0.3, -0.5], [0.05, 0.04, -0.06])],
+      ["learned", shift(synthetic(t - 0.1), [-0.4, -0.5, 0.5], [-0.05, 0.05, 0.05])],
+    ];
+  }
+
+  const duration = drones[0][1].frames.at(-1)[0];
+  let time = Number(query.get("t") || 0);
+  let playing = !query.has("t");
+  let last = null;
+  $("seek").max = duration;
+  $("view").value = query.get("view") || "overlay";
+  $("simple").checked = query.has("simple");
+  $("wrench").checked = query.has("wrench");
+  $("ghosts").checked = query.has("ghosts");
+  $("note").textContent =
+    `Same commands for every drone. The predictions (translucent) restart from the real state every ${data.horizon} s.`;
+
+  const index = (frames, t) => Math.min(frames.length - 1, Math.max(0, Math.floor(t / data.dt + 1e-6)));
+  const state = (f) => ({ pos: f.slice(1, 4), quat: f.slice(4, 8), rotors: f.slice(8) });
+
+  function show(t) {
+    for (const [key, d] of drones) {
+      const i = index(d.frames, t);
+      scene.setState(key, state(d.frames[i]));
+      // Real drone: the last 2 s. Prediction: only the segment since its last restart.
+      const from = d.ghost ? Math.floor(t / data.horizon) * data.horizon : Math.max(0, t - 2);
+      scene.setTrail(key, d.frames.slice(Math.ceil(from / data.dt - 1e-6), i + 1).map((f) => f.slice(1, 4)));
+    }
+    const on = $("wrench").checked;
+    for (const [key, w] of wrenches(t, index(drones[0][1].frames, t))) scene.setWrench(key, on ? w : null);
+    $("synthetic").hidden = !on || recorded;
+    scene.render(t);
+    $("seek").value = t;
+    $("clock").textContent = `${t.toFixed(1)} s`;
+  }
+
+  function frame(now) {
+    if (playing) {
+      if (last !== null) time = (time + Math.min(0.1, (now - last) / 1000)) % duration;
+      show(time);
+    }
+    last = now;
+    const info = scene.info();
+    $("info").textContent = info.fps ? `${info.fps.toFixed(0)} fps, ${info.quality}` : info.mode;
+    requestAnimationFrame(frame);
+  }
+
+  $("play").onclick = () => {
+    playing = !playing;
+    $("play").textContent = playing ? "Pause" : "Play";
+  };
+  $("seek").oninput = (e) => {
+    time = Number(e.target.value);
+    show(time);
+  };
+  $("view").onchange = (e) => {
+    scene.setView(e.target.value);
+    show(time);
+  };
+  $("wrench").onchange = () => show(time);
+  $("ghosts").onchange = (e) => {
+    scene.setGhostsWithWrench(e.target.checked);
+    show(time);
+  };
+  $("simple").onchange = (e) => {
+    scene.setSimple(e.target.checked);
+    show(time);
+  };
+  addEventListener("resize", () => {
+    scene.resize();
+    show(time);
+  });
+  if (!playing) $("play").textContent = "Play";
+  window.demo = { scene, show: (t) => ((playing = false), (time = t), show(t)) };
+  show(time);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -7,7 +7,7 @@ Plan: `KNODE_LAB_PLAN.md`. Contracts: `docs/interfaces.md`. Branch: `feature/kno
 | 0 Agents, contracts, fixture | done |
 | 1 Hexarotor and old weights | merged, first review done |
 | 1 Renderer choice | merged: Three.js, 60 fps on the integrated GPU |
-| 2 Training, page, server | page and server merged, training running |
+| 2 Training, page, server | merged |
 | 3 Final scene, quadrotor, motor lag | |
 | 4 README, GIF, final review | |
 
@@ -42,7 +42,13 @@ Plan: `KNODE_LAB_PLAN.md`. Contracts: `docs/interfaces.md`. Branch: `feature/kno
 
 ## Page
 
-- The thesis weights are weak on the generated lab flights: 0.221 against 0.253 m/s for the physics at 0.5 s,
-  attitude worse, and they lose in free run. They were trained on thrusts far outside the real limits.
-- `web/fit_temporary.py` is temporary: delete it once `experiments/export_models.py` writes the models.
-- Server: `uv run knode-lab`, tested with a fake trainer. A real training end to end is still to be run.
+- Thesis weights on the final generated test flights, MG-1, 0.5 s: 0.076 m/s against 0.13 for the physics,
+  but rotation does not improve (0.18 rad/s for both). An earlier 0.221 against 0.253 came from other flights.
+- Server: `uv run knode-lab`, tested with a fake trainer. A real training from the page worked: 80.6 s for a new setup, above the 1 minute target.
+
+## Training
+
+- The linear residual wins or ties on all six hexarotor presets. The network on top of it adds nothing, and
+  with sensor noise early stopping keeps the linear start. Table in `results/lab.md`.
+- The paper architecture hardly improves rotation when the geometry is wrong (G, MG-2).
+- The cache ignores the code version: use `--fresh` after changing the training code.

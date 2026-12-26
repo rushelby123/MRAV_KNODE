@@ -3,555 +3,282 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>knode: what the physics model is missing</title>
+<link rel="icon" href="data:,">
+<title>KNODE lab: how close does a model stay to the real drone?</title>
 <style>
 :root {
-  color-scheme: light;
-  --page: #eef1f3; --surface: #ffffff; --line: #d9dee2; --ground: #c3cbd1;
-  --ink: #15191c; --ink-2: #57626b;
-  --real: #257de0; --nominal: #f47230; --network: #00b894;
-  --wash: rgba(244, 114, 48, .13);
+  color-scheme: light dark;
+  --page: #eef1f3; --surface: #ffffff; --line: #d9dee2; --ink: #15191c; --ink-2: #545f68;
+  --real: #257de0; --physics: #f47230; --learned: #00b894; --linear: #6a4ce2; --warn: #8a5300; --warn-bg: #fff2d1;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    color-scheme: dark;
-    --page: #101316; --surface: #191919; --line: #2d3337; --ground: #424b52;
-    --ink: #efefef; --ink-2: #9aa4ab;
-    --real: #338ced; --nominal: #e76624; --network: #00a888;
-    --wash: rgba(231, 102, 36, .2);
+    --page: #101316; --surface: #191c1f; --line: #31383e; --ink: #efefef; --ink-2: #a4aeb5;
+    --real: #338ced; --physics: #e76624; --learned: #00a888; --linear: #9887ef; --warn: #ffd27a; --warn-bg: #3a2d10;
   }
 }
 * { box-sizing: border-box; }
-body {
-  margin: 0; background: var(--page); color: var(--ink);
-  font: 16px/1.5 "Avenir Next", "Segoe UI", "Helvetica Neue", Ubuntu, Arial, sans-serif;
-}
-main { max-width: 1180px; margin: 0 auto; padding: 32px 20px 48px; }
-h1 { font-size: clamp(1.7rem, 4.6vw, 2.7rem); line-height: 1.12; letter-spacing: -.02em; margin: 0 0 10px; max-width: 26ch; text-wrap: balance; }
-h2 { font-size: 1.02rem; margin: 0; }
-p { margin: 0; }
-.lead { color: var(--ink-2); max-width: 64ch; }
-.controls { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: end; margin: 26px 0 14px; }
-.field { display: grid; gap: 6px; font-size: .86rem; color: var(--ink-2); border: 0; padding: 0; margin: 0; min-width: 0; }
-.field legend { padding: 0; margin-bottom: 6px; }
-.seg { display: flex; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 3px; }
-.seg label { position: relative; cursor: pointer; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 1440px; margin: 0 auto; padding: 8px 16px 40px; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: 1.05rem; white-space: nowrap; }
+h2 { font-size: 1.05rem; line-height: 1.3; }
+h3 { font-size: .95rem; }
+.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 18px; padding: 2px 0 8px; }
+.sentence { font-size: 1rem; }
+.muted { color: var(--ink-2); }
+.small { font-size: .84rem; }
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) 390px; gap: 12px; height: calc(100vh - 54px); min-height: 600px; max-height: 900px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-width: 0; }
+.view { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
+.stagewrap { position: relative; flex: 1; min-height: 0; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+#stage { position: absolute; inset: 0; }
+#banner { position: absolute; left: 50%; top: 56px; transform: translateX(-50%); z-index: 5; width: min(520px, 92%); background: var(--surface); border: 2px solid var(--physics); border-radius: 10px; padding: 10px 14px; text-align: center; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.side { display: flex; flex-direction: column; gap: 9px; overflow-y: auto; }
+.numbers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.number { border-top: 4px solid; padding-top: 4px; min-width: 0; }
+.number .who { font-size: .84rem; min-height: 2.6em; line-height: 1.3; }
+.number .big { font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; white-space: nowrap; }
+.number .sub { font-size: .8rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+#verdict { font-size: 1rem; min-height: 4.2em; }
+#verdict b { font-variant-numeric: tabular-nums; }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+legend, .label { padding: 0; font-size: .8rem; color: var(--ink-2); margin-bottom: 3px; display: block; }
+.seg { display: flex; border: 1px solid var(--line); border-radius: 8px; padding: 2px; gap: 2px; }
+.seg label { position: relative; flex: 1; text-align: center; cursor: pointer; }
 .seg input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
-.seg span { display: block; padding: 7px 13px; border-radius: 6px; color: var(--ink); white-space: nowrap; }
+.seg span { display: block; padding: 5px 4px; border-radius: 6px; white-space: nowrap; font-size: .86rem; }
 .seg input:checked + span { background: var(--ink); color: var(--surface); }
-.seg input:focus-visible + span, button:focus-visible, input[type=range]:focus-visible, summary:focus-visible { outline: 2px solid var(--real); outline-offset: 2px; }
-.charge { flex: 1 1 200px; max-width: 300px; }
-.charge output { color: var(--ink); font-weight: 600; }
-input[type=range] { width: 100%; height: 32px; margin: 0; accent-color: var(--real); }
-button { font: inherit; font-size: .9rem; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 9px 15px; cursor: pointer; min-width: 78px; }
+.seg input:disabled + span { opacity: .4; }
+button, select, input[type=number], input[type=text] { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 7px; padding: 5px 10px; }
+button { cursor: pointer; }
 button:hover { border-color: var(--ink-2); }
-.scenes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-.scene { background: var(--surface); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
-.scene header { padding: 13px 15px 0; }
-.scene header p { font-size: .84rem; color: var(--ink-2); line-height: 1.35; }
-.name { display: flex; align-items: center; gap: 8px; }
-.key { width: 11px; height: 11px; border-radius: 50%; flex: none; }
-.scene canvas { width: 100%; height: 290px; display: block; }
-.scene dl { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; border-top: 1px solid var(--line); }
-.scene dl div { padding: 9px 6px 11px 15px; min-width: 0; }
-dt { font-size: .76rem; color: var(--ink-2); }
-dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.verdict { margin: 16px 0 26px; font-size: 1.12rem; min-height: 3.2em; max-width: 72ch; }
-.verdict b { font-variant-numeric: tabular-nums; }
-.charts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.chart { background: var(--surface); border-radius: 12px; padding: 15px; min-width: 0; margin: 0; }
-.chart > p { font-size: .87rem; color: var(--ink-2); margin: 3px 0 9px; }
-.legend { display: flex; flex-wrap: wrap; gap: 3px 16px; font-size: .82rem; color: var(--ink-2); min-height: 1.5em; }
-.legend i { display: inline-block; width: 16px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 6px; }
-.legend i.dash { border-top-style: dashed; }
-.plot { position: relative; height: 250px; margin-top: 6px; }
-.plot canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.tip { position: absolute; top: 6px; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 7px; padding: 6px 10px; font-size: .8rem; white-space: nowrap; color: var(--ink-2); }
-.tip b { color: var(--ink); font-variant-numeric: tabular-nums; }
-.tip i { display: inline-block; width: 12px; border-top: 2px solid; vertical-align: middle; margin-right: 6px; }
-details { margin-top: 10px; font-size: .85rem; color: var(--ink-2); }
-summary { cursor: pointer; }
+button.primary { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+select { width: 100%; }
+:focus-visible, .seg input:focus-visible + span { outline: 3px solid var(--real); outline-offset: 2px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.row > select { flex: 1; width: auto; min-width: 0; }
+.status { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: .86rem; }
+.warning { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 6px 10px; font-size: .84rem; }
+.note { border-left: 3px solid var(--line); padding-left: 10px; font-size: .86rem; }
+progress { width: 100%; accent-color: var(--learned); }
+code { font: .92em ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: var(--page); padding: 1px 5px; border-radius: 4px; }
+section.block { margin-top: 14px; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
 .tablewrap { overflow-x: auto; }
-table { border-collapse: collapse; margin-top: 8px; font-variant-numeric: tabular-nums; }
-th, td { text-align: right; padding: 3px 14px 3px 0; font-weight: 400; }
-td { color: var(--ink); }
-footer { margin-top: 26px; font-size: .87rem; color: var(--ink-2); max-width: 78ch; }
-@media (max-width: 820px) {
-  main { padding: 22px 14px 36px; }
-  .scenes { grid-template-columns: 1fr 1fr; gap: 8px; }
-  .scene:nth-child(3) { grid-column: 1 / -1; }
-  .scene canvas { height: 220px; }
-  .charts { grid-template-columns: 1fr; }
-  .scene dl { grid-template-columns: 1fr; padding: 6px 0; }
-  .scene dl div { display: flex; justify-content: space-between; gap: 6px; padding: 2px 11px; }
-  .scene header { padding: 11px 11px 0; }
-  .field.maneuver { width: 100%; }
-  .maneuver .seg span { padding: 7px 0; text-align: center; font-size: .84rem; }
-  .maneuver .seg label { flex: 1; }
-  .charge { max-width: none; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: .85rem; }
+th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+th { font-weight: 600; color: var(--ink-2); }
+th:first-child, td:first-child { text-align: left; }
+#runs th:nth-child(-n+4), #runs td:nth-child(-n+4) { text-align: left; }
+#errors input[type=range] { width: 100%; min-width: 90px; accent-color: var(--real); vertical-align: middle; }
+#errors input[type=number] { width: 74px; padding: 3px 4px; text-align: right; }
+.errorcell { display: flex; align-items: center; gap: 6px; min-width: 190px; }
+.switch { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.switch input[type=number] { width: 82px; padding: 3px 6px; }
+input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--real); }
+.plot { position: relative; height: 270px; margin-top: 6px; }
+.plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.plot text { font-size: 12px; fill: var(--ink-2); }
+.plot text.ink { fill: var(--ink); }
+.plot .grid { stroke: var(--line); }
+.plot .zero { stroke: var(--ink-2); }
+.plot .cursor { stroke: var(--ink-2); stroke-dasharray: 3 3; }
+.tip { position: absolute; top: 4px; z-index: 3; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 7px; padding: 5px 9px; font-size: .8rem; white-space: nowrap; }
+.tip i { display: inline-block; width: 12px; border-top: 3px solid; vertical-align: middle; margin-right: 6px; }
+details { margin-top: 8px; font-size: .86rem; }
+summary { cursor: pointer; }
+.head { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: space-between; align-items: start; }
+@media (max-width: 900px) {
+  .hero { grid-template-columns: 1fr; height: auto; max-height: none; min-height: 0; }
+  .stagewrap { flex: none; height: 440px; }
+  .side { overflow: visible; }
+  .two { grid-template-columns: 1fr; }
+  main { padding: 8px 10px 40px; }
+  h1 { white-space: normal; }
 }
+@media (max-width: 600px) {
+  #errors, #errors tbody, #errors td { display: block; }
+  #errors tr { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--line); padding: 4px 0; }
+  #errors tr:first-child { display: none; }
+  #errors td { border: 0; padding: 2px 4px; text-align: left; }
+  #errors td:nth-child(1) { grid-column: 1 / -1; font-weight: 600; }
+  #errors td:nth-child(2)::before { content: "True: "; color: var(--ink-2); }
+  #errors td:nth-child(3) { grid-column: 1 / -1; grid-row: 3; }
+  #errors td:nth-child(3)::before { content: "Error (%)"; color: var(--ink-2); }
+  #errors td:nth-child(4)::before { content: "Believes: "; color: var(--ink-2); }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
 </style>
 </head>
 <body>
 <main>
-  <h1>Same drone, same commands, different flight</h1>
-  <p class="lead">A physics model tuned on a full battery does not know that thrust fades as the battery drains. Fly them side by side and watch what the model is missing, and how much a small network gives back.</p>
+  <header class="top">
+    <h1>KNODE lab</h1>
+    <p class="sentence">The solid drone is the truth. The ghosts are predictions. The closer a ghost stays to the solid drone, the better the model, even when the drone falls.</p>
+  </header>
 
-  <form class="controls" onsubmit="return false">
-    <fieldset class="field"><legend>Who is in control</legend>
-      <div class="seg" id="mode">
-        <label><input type="radio" name="mode" value="same" checked><span>Same commands</span></label>
-        <label><input type="radio" name="mode" value="own"><span>Own controller</span></label>
+  <div class="hero">
+    <div class="view">
+      <div class="stagewrap">
+        <div id="stage" role="img" aria-label="The real hexarotor, solid, with the predictions of the models drawn as translucent ghosts"></div>
+        <div id="banner" role="status" hidden></div>
       </div>
-    </fieldset>
-    <fieldset class="field maneuver"><legend>Maneuver</legend>
-      <div class="seg" id="maneuver">
-        <label><input type="radio" name="maneuver" value="hover" checked><span>Hover</span></label>
-        <label><input type="radio" name="maneuver" value="circle"><span>Circle</span></label>
-        <label><input type="radio" name="maneuver" value="eight"><span>Eight</span></label>
-        <label><input type="radio" name="maneuver" value="aggressive"><span>Aggressive</span></label>
+      <div class="toolbar">
+        <button id="play" type="button">Pause</button>
+        <button id="restart" type="button">Restart</button>
+        <button id="push" type="button" class="primary">Push the drone</button>
+        <label class="row small"><input id="wrench" type="checkbox"> Always show wrench arrows</label>
+        <label class="row small"><input id="keep" type="checkbox"> Keep ghosts with arrows</label>
+        <label class="row small"><input id="side" type="checkbox"> Side by side</label>
       </div>
-    </fieldset>
-    <label class="field charge"><span>Charge at takeoff <output id="socOut">80%</output></span>
-      <input id="soc" type="range" min="10" max="100" value="80">
-    </label>
-    <button id="play" type="button">Pause</button>
-  </form>
+      <p id="pushNote" class="small muted">The ghosts are not told about a push, so every one of them drifts while it lasts.</p>
+    </div>
 
-  <section class="scenes" aria-label="Drones">
-    <article class="scene">
-      <header><div class="name"><span class="key" style="background:var(--real)"></span><h2>Real drone</h2></div><p>Drains, drags, saturates</p></header>
-      <canvas id="view-real" role="img" aria-label="Real drone in flight"></canvas>
-      <dl><div><dt>Height</dt><dd id="real-z"></dd></div><div><dt>Command</dt><dd id="real-u"></dd></div><div><dt>Power</dt><dd id="real-p"></dd></div></dl>
-    </article>
-    <article class="scene">
-      <header><div class="name"><span class="key" style="background:var(--nominal)"></span><h2>Physics model</h2></div><p>Linear thrust, no battery</p></header>
-      <canvas id="view-nominal" role="img" aria-label="Physics model in flight"></canvas>
-      <dl><div><dt>Height</dt><dd id="nominal-z"></dd></div><div><dt>Command</dt><dd id="nominal-u"></dd></div><div><dt>Gap to real</dt><dd id="nominal-gap"></dd></div></dl>
-    </article>
-    <article class="scene">
-      <header><div class="name"><span class="key" style="background:var(--network)"></span><h2>Physics + network</h2></div><p>Trained on flight logs, reads voltage</p></header>
-      <canvas id="view-network" role="img" aria-label="Physics model with network in flight"></canvas>
-      <dl><div><dt>Height</dt><dd id="network-z"></dd></div><div><dt>Command</dt><dd id="network-u"></dd></div><div><dt>Gap to real</dt><dd id="network-gap"></dd></div></dl>
-    </article>
+    <div class="card side">
+      <div class="numbers">
+        <div class="number" style="border-color:var(--physics)">
+          <div class="who" id="who-physics"></div>
+          <div class="big" id="num-physics">—</div>
+          <div class="sub" id="sub-physics">&nbsp;</div>
+        </div>
+        <div class="number" id="box-learned" style="border-color:var(--learned)">
+          <div class="who" id="who-learned"></div>
+          <div class="big" id="num-learned">—</div>
+          <div class="sub" id="sub-learned">&nbsp;</div>
+        </div>
+      </div>
+      <p id="verdict"></p>
+
+      <fieldset><legend>Test</legend>
+        <div class="seg" id="mode">
+          <label><input type="radio" name="mode" value="short" checked><span>Short prediction</span></label>
+          <label><input type="radio" name="mode" value="free"><span>Free run</span></label>
+          <label><input type="radio" name="mode" value="closed"><span>Closed loop</span></label>
+        </div>
+        <p id="testText" class="small" style="margin-top:4px"></p>
+        <p id="whoText" class="small muted"></p>
+      </fieldset>
+
+      <fieldset id="horizonField"><legend>Prediction horizon</legend>
+        <div class="seg" id="horizon">
+          <label><input type="radio" name="horizon" value="0.1"><span>0.1 s</span></label>
+          <label><input type="radio" name="horizon" value="0.5" checked><span>0.5 s</span></label>
+          <label><input type="radio" name="horizon" value="1"><span>1 s</span></label>
+          <label><input type="radio" name="horizon" value="2"><span>2 s</span></label>
+        </div>
+      </fieldset>
+
+      <fieldset><legend>Maneuver</legend>
+        <div class="seg" id="maneuver">
+          <label><input type="radio" name="maneuver" value="hover"><span>Hover</span></label>
+          <label><input type="radio" name="maneuver" value="circle" checked><span>Circle</span></label>
+          <label><input type="radio" name="maneuver" value="eight"><span>Eight</span></label>
+          <label><input type="radio" name="maneuver" value="aggressive"><span>Aggressive</span></label>
+        </div>
+      </fieldset>
+
+      <div>
+        <label class="label" for="preset">What separates the model from the real drone (<a href="#setup" style="color:inherit">edit below</a>)</label>
+        <select id="preset"></select>
+      </div>
+      <div>
+        <label class="label" for="model">Learned model</label>
+        <div class="row">
+          <select id="model">
+            <option value="linear">Linear residual</option>
+            <option value="linear+network">Linear + network</option>
+            <option value="paper">Paper architecture</option>
+            <option value="thesis">Thesis weights (MG-1 only)</option>
+          </select>
+          <span class="status" id="state" role="status"></span>
+        </div>
+        <div id="modelBox" style="margin-top:6px"></div>
+      </div>
+    </div>
+  </div>
+
+  <section class="block two" id="setup" aria-label="Setup">
+    <div class="card">
+      <div class="head"><h2>Uncertainty of the physics model</h2></div>
+      <p class="small" style="margin:4px 0 8px"><b>The table changes what the model believes. The switches change what the real drone does.</b></p>
+      <div class="row" id="presets" role="group" aria-label="Presets"></div>
+      <div class="tablewrap"><table id="errors"></table></div>
+      <p class="note muted" style="margin-top:8px">The input of this drone is the thrust of each rotor, so the thrust coefficient c_f changes nothing by itself: it matters only through the ratio c_t / c_f, the torque a rotor makes per newton.</p>
+    </div>
+    <div class="card">
+      <h2>Extra dynamics of the real drone</h2>
+      <p class="small muted" style="margin:4px 0 6px">The physics model knows none of these.</p>
+      <div id="effects"></div>
+      <p class="note muted" style="margin-top:8px">Preset D follows the definition of the paper (eq. 28 and table I, d1 = d2 = 0.1): air drag and rotor friction act on the real drone. The thesis code puts the drag in the model instead.</p>
+    </div>
   </section>
 
-  <p class="verdict" id="verdict" aria-live="off"></p>
-
-  <section class="charts">
-    <figure class="chart">
-      <h2>Thrust: predicted and true</h2>
-      <p>What each model expects from the commands sent to the real drone.</p>
-      <div class="legend" id="legend-thrust"></div>
-      <div class="plot" id="plot-thrust"></div>
-      <details><summary>Current values</summary><div class="tablewrap"><table id="table-thrust"></table></div></details>
-    </figure>
-    <figure class="chart">
-      <h2>Thrust error of the physics model, by distance from hover</h2>
-      <p>Two mistakes: thrust is not linear, and it fades with the battery.</p>
-      <div class="legend" id="legend-error"></div>
+  <section class="block two" aria-label="Charts">
+    <figure class="card" style="margin:0">
+      <div class="head">
+        <h2 id="title-error"></h2>
+        <label class="small">Error in <select id="metric" style="width:auto"><option value="linear">velocity</option><option value="angular">body rates</option></select></label>
+      </div>
+      <p class="small muted" id="note-error"></p>
       <div class="plot" id="plot-error"></div>
-      <details><summary>Show as table</summary><div class="tablewrap"><table id="table-error"></table></div></details>
+      <details id="detail-error"><summary>Show as table</summary><div class="tablewrap"><table id="table-error"></table></div></details>
+    </figure>
+    <figure class="card" style="margin:0">
+      <div class="head">
+        <h2 id="title-missing"></h2>
+        <label class="small">Axis <select id="axis" style="width:auto"></select></label>
+      </div>
+      <p class="small muted">What the physics model is missing on the real drone, and what the learned model adds. The right end is now.</p>
+      <div class="plot" id="plot-missing"></div>
+      <details id="detail-missing"><summary>Show as table</summary><div class="tablewrap"><table id="table-missing"></table></div></details>
     </figure>
   </section>
 
-  <footer>Everything runs in this page, with the parameters of the Python simulators. The battery drains 20 times faster than in real life, so that a nine-minute flight fits in half a minute. The network was trained on other simulated flights and reads only states, commands and battery voltage. At 100% charge, in hover, the physics model is exact by construction and the network can only add a small error. This is a simulation: nothing here was measured on a real drone.</footer>
+  <section class="block card" aria-label="Experiments">
+    <div class="head">
+      <h2>Experiments</h2>
+      <div class="row">
+        <button type="button" id="json">Export JSON</button>
+        <button type="button" id="csv">Export CSV</button>
+      </div>
+    </div>
+    <p class="small muted" id="runsNote"></p>
+    <div class="tablewrap"><table id="runs"></table></div>
+    <div id="compare" hidden>
+      <h3 id="title-compare" style="margin-top:12px"></h3>
+      <div class="plot" id="plot-compare"></div>
+    </div>
+  </section>
+
+  <section class="block small muted">
+    <details>
+      <summary>About these numbers</summary>
+      <p>Everything on this page is a simulation: nothing was measured on a real drone. The drone is the thesis hexarotor (2.81 kg, six tilted rotors). The physics runs in the browser with the same equations and parameters as the Python code, and tests compare the two. The 3D view only draws the states it is given.</p>
+      <p style="margin-top:6px">The observer (MO, or NeMO with the learned model) estimates the external force and torque from the motion alone. Without noise it lags by 10 ms. Errors of the physics model that it cannot explain appear in the estimate even when nobody pushes.</p>
+    </details>
+  </section>
 </main>
 
 <script>
-/*__PHYSICS__*/
+/*__SCENE__*/
 </script>
 <script>
-"use strict";
+/*__HEXAROTOR__*/
+</script>
+<script>
+/*__LAB__*/
+</script>
+<script>
+/*__CHARTS__*/
+</script>
+<script>
 const DATA = /*__DATA__*/null;
-const { params: P } = DATA;
-const DRAIN = 20, TRAIL = 1.6, WINDOW = 8, MIN_SOC = 0.05;
-const $ = (id) => document.getElementById(id);
-const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-const sum = (a) => a.reduce((s, v) => s + v, 0);
-const mean = (a) => sum(a) / a.length;
-const distance = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
-
-// ---------- flight ----------
-const query = new URLSearchParams(location.search);
-const config = { mode: "same", maneuver: "hover", soc: 1 };
-let flight, playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-function makeDrone(key, model) {
-  const sim = new Physics.Simulator(model);
-  sim.reset(Physics.reference(DATA.maneuvers[config.maneuver], DATA.altitude, 0), config.soc);
-  return { key, sim, controller: new Physics.Controller(P, DATA.gains), trail: [], command: Array(4).fill(P.hover_command), landed: null };
-}
-
-function restart() {
-  flight = {
-    t: 0, k: 0, endedAt: null, log: [], firstCommand: null,
-    drones: [makeDrone("real", new Physics.RealModel(P, DRAIN)), makeDrone("nominal", new Physics.NominalModel(P)), makeDrone("network", new Physics.HybridModel(P, DATA.network))],
-  };
-}
-
-const RADIUS = 0.06;
-function advance() {
-  const f = flight;
-  const ref = Physics.reference(DATA.maneuvers[config.maneuver], DATA.altitude, f.k * P.dt);
-  const [real, nominal, network] = f.drones;
-  network.sim.model.voltage = real.sim.model.voltage; // the one signal it measures on the real drone
-  const shared = config.mode === "same" ? nominal.controller.command(ref, nominal.sim) : null;
-  for (const d of f.drones) {
-    d.command = shared || d.controller.command(ref, d.sim);
-    if (d.landed !== null) continue;
-    d.sim.step(d.command);
-    if (d.sim.pos[2] < RADIUS) {
-      d.sim.pos[2] = RADIUS;
-      d.landed = f.t;
-    }
-    if (f.k % 8 === 0) {
-      d.trail.push([f.t, ...d.sim.pos]);
-      while (d.trail[0][0] < f.t - TRAIL) d.trail.shift();
-    }
-  }
-  if (f.k % 5 === 0 && real.landed === null) {
-    f.log.push({
-      t: f.t,
-      real: sum(real.sim.model.thrusts),
-      nominal: sum(nominal.sim.model.staticThrust(real.command)),
-      network: network.sim.model.predictedThrust(real.command, real.sim),
-    });
-    while (f.log[0].t < f.t - WINDOW) f.log.shift();
-  }
-  f.ref = ref;
-  f.k += 1;
-  f.t = f.k * P.dt;
-  if (f.endedAt === null && (f.drones.some((d) => d.landed !== null) || real.sim.model.soc < MIN_SOC || distance(real.sim.pos, nominal.sim.pos) > 6)) f.endedAt = f.t;
-}
-
-// ---------- 3D view ----------
-function fit(canvas) {
-  const ratio = devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
-  if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
-    canvas.width = Math.round(w * ratio);
-    canvas.height = Math.round(h * ratio);
-  }
-  const g = canvas.getContext("2d");
-  g.setTransform(ratio, 0, 0, ratio, 0, 0);
-  g.clearRect(0, 0, w, h);
-  return [g, w, h];
-}
-
-const YAW = 0.55, PITCH = 0.3, CAMERA = 10;
-function projector(w, h) {
-  const scale = Math.min(w / 5.6, h / 4.3);
-  return ([x, y, z]) => {
-    const cx = Math.cos(YAW) * y + Math.sin(YAW) * -x, depth = Math.cos(YAW) * x + Math.sin(YAW) * y;
-    const up = z - 1.45;
-    const v = up * Math.cos(PITCH) - depth * Math.sin(PITCH) * -1;
-    const d = CAMERA + depth * Math.cos(PITCH) - up * Math.sin(PITCH);
-    const k = (scale * CAMERA) / Math.max(d, 1);
-    return [w / 2 + cx * k, h / 2 - v * k, k];
-  };
-}
-
-function drawScene(d, color) {
-  const [g, w, h] = fit($("view-" + d.key));
-  const project = projector(w, h);
-  const path = (points, close) => {
-    g.beginPath();
-    points.forEach((p, i) => { const [x, y] = project(p); i ? g.lineTo(x, y) : g.moveTo(x, y); });
-    if (close) g.closePath();
-  };
-  g.lineJoin = g.lineCap = "round";
-  g.strokeStyle = css("--line");
-  g.lineWidth = 1;
-  for (let i = -3; i <= 3; i++) {
-    path([[i, -3, 0], [i, 3, 0]]); g.stroke();
-    path([[-3, i, 0], [3, i, 0]]); g.stroke();
-  }
-
-  // where the drone should be
-  const loop = [];
-  const axes = DATA.maneuvers[config.maneuver];
-  const base = Math.min(...axes.map((a) => a[1]).filter((v) => v > 0));
-  if (Number.isFinite(base)) {
-    for (let i = 0; i <= 90; i++) loop.push(Physics.reference(axes, DATA.altitude, i / 90 / base).pos);
-    g.strokeStyle = css("--ground"); g.lineWidth = 1.5;
-    path(loop); g.stroke();
-  }
-  const target = flight.ref.pos, [tx, ty] = project(target);
-  g.strokeStyle = css("--ink-2"); g.lineWidth = 1.5;
-  g.beginPath(); g.moveTo(tx - 7, ty); g.lineTo(tx + 7, ty); g.moveTo(tx, ty - 7); g.lineTo(tx, ty + 7); g.stroke();
-
-  const pos = d.sim.pos, rot = d.sim.rot;
-  const world = (v) => rot.map((row, i) => pos[i] + row[0] * v[0] + row[1] * v[1] + row[2] * v[2]);
-  const ring = (c, r, map) => Array.from({ length: 25 }, (_, i) => map([c[0] + r * Math.cos(i * Math.PI / 12), c[1] + r * Math.sin(i * Math.PI / 12), c[2]]));
-
-  // shadow and height line
-  path(ring([pos[0], pos[1], 0], 0.42, (p) => p), true);
-  g.fillStyle = css("--line"); g.fill();
-  g.strokeStyle = css("--ground"); g.lineWidth = 1;
-  path([[pos[0], pos[1], 0], pos]); g.stroke();
-
-  g.strokeStyle = color; g.lineWidth = 2;
-  for (let i = 1; i < d.trail.length; i++) {
-    g.globalAlpha = 0.6 * (i / d.trail.length);
-    path([d.trail[i - 1].slice(1), d.trail[i].slice(1)]); g.stroke();
-  }
-  g.globalAlpha = 1;
-
-  // drone, drawn at 2.4 times its size; arrows are motor thrusts
-  const a = (P.arm / Math.SQRT2) * 2.4, motors = [[a, -a, 0], [-a, a, 0], [a, a, 0], [-a, -a, 0]];
-  g.strokeStyle = css("--ink"); g.lineWidth = 3.5;
-  path([world(motors[0]), world(motors[1])]); g.stroke();
-  path([world(motors[2]), world(motors[3])]); g.stroke();
-  motors.forEach((m, i) => {
-    path(ring([m[0], m[1], 0.05], 0.2, world), true);
-    g.globalAlpha = 0.25; g.fillStyle = color; g.fill();
-    g.globalAlpha = 1; g.strokeStyle = color; g.lineWidth = 1.5; g.stroke();
-    const thrust = d.landed !== null ? 0 : d.sim.model.thrusts[i];
-    if (thrust > 0.1) { g.lineWidth = 2.5; path([world([m[0], m[1], 0.05]), world([m[0], m[1], 0.05 + thrust * 0.2])]); g.stroke(); }
-  });
-  const [bx, by, k] = project(pos);
-  g.fillStyle = css("--ink"); g.beginPath(); g.arc(bx, by, 0.11 * k, 0, 7); g.fill();
-
-  if (d.key === "real") drawBattery(g, w, d.sim.model);
-}
-
-function drawBattery(g, w, model) {
-  const x = w - 62, y = 12, soc = model.soc;
-  g.strokeStyle = css("--ink-2"); g.lineWidth = 1.5;
-  g.beginPath(); g.roundRect(x, y, 44, 20, 4); g.stroke();
-  g.fillStyle = css("--ink-2"); g.fillRect(x + 45.5, y + 6, 3, 8);
-  g.fillStyle = css("--real"); g.beginPath(); g.roundRect(x + 3, y + 3, Math.max(38 * soc, 2), 14, 2); g.fill();
-  g.fillStyle = css("--ink"); g.font = "600 13px " + getComputedStyle(document.body).fontFamily; g.textAlign = "right";
-  g.fillText(`${Math.round(soc * 100)}%`, x - 7, y + 15);
-  g.fillStyle = css("--ink-2"); g.font = "12px " + getComputedStyle(document.body).fontFamily;
-  g.fillText(`${model.voltage.toFixed(1)} V`, x + 44, y + 37);
-}
-
-// ---------- charts ----------
-class Plot {
-  constructor(id, { unit, xLabel }) {
-    this.box = $(id);
-    this.canvas = this.box.appendChild(document.createElement("canvas"));
-    this.canvas.setAttribute("role", "img");
-    this.canvas.setAttribute("aria-label", xLabel);
-    this.tip = this.box.appendChild(document.createElement("div"));
-    this.tip.className = "tip"; this.tip.hidden = true;
-    Object.assign(this, { unit, xLabel, hover: null });
-    this.box.addEventListener("pointermove", (e) => { this.hover = e.clientX - this.box.getBoundingClientRect().left; dirty = true; });
-    this.box.addEventListener("pointerleave", () => { this.hover = null; dirty = true; });
-  }
-  draw({ x, y, xTicks, yTicks, xFormat, series, dot, fill, zero, tipTitle }) {
-    const [g, w, h] = fit(this.canvas);
-    const L = 34, R = 12, T = 30, B = 38;
-    const sx = (v) => L + ((v - x[0]) / (x[1] - x[0])) * (w - L - R);
-    const sy = (v) => h - B - ((v - y[0]) / (y[1] - y[0])) * (h - T - B);
-    g.font = "12px " + getComputedStyle(document.body).fontFamily;
-    g.fillStyle = css("--ink-2"); g.strokeStyle = css("--line"); g.lineWidth = 1;
-    g.textAlign = "right"; g.textBaseline = "middle";
-    for (const v of yTicks) {
-      g.beginPath(); g.moveTo(L, sy(v)); g.lineTo(w - R, sy(v)); g.stroke();
-      g.fillText(v, L - 7, sy(v));
-    }
-    g.textAlign = "left"; g.fillText(this.unit, 0, 7);
-    g.textAlign = "center";
-    for (const v of xTicks) g.fillText(xFormat(v), sx(v), h - B + 14);
-    g.fillText(this.xLabel, (L + w - R) / 2, h - 8);
-    if (zero) { g.strokeStyle = css("--ink-2"); g.beginPath(); g.moveTo(L, sy(0)); g.lineTo(w - R, sy(0)); g.stroke(); }
-
-    g.save(); g.beginPath(); g.rect(L, T - 6, w - L - R, h - T - B + 6); g.clip();
-    if (fill) {
-      g.beginPath();
-      fill[0].forEach(([a, b], i) => (i ? g.lineTo(sx(a), sy(b)) : g.moveTo(sx(a), sy(b))));
-      [...fill[1]].reverse().forEach(([a, b]) => g.lineTo(sx(a), sy(b)));
-      g.closePath(); g.fillStyle = css("--wash"); g.fill();
-    }
-    g.lineWidth = 2; g.lineJoin = "round";
-    for (const s of series) {
-      g.strokeStyle = css(s.color); g.setLineDash(s.dash ? [6, 4] : []);
-      g.beginPath();
-      s.points.forEach(([a, b], i) => (i ? g.lineTo(sx(a), sy(b)) : g.moveTo(sx(a), sy(b))));
-      g.stroke();
-    }
-    g.setLineDash([]); g.restore();
-    const mark = (px, py, color) => {
-      g.beginPath(); g.arc(px, py, 5, 0, 7); g.fillStyle = css(color); g.fill();
-      g.lineWidth = 2; g.strokeStyle = css("--surface"); g.stroke();
-    };
-    if (dot) mark(sx(Math.min(Math.max(dot[0], x[0]), x[1])), sy(Math.min(Math.max(dot[1], y[0]), y[1])), dot[2]);
-
-    const points = series[0].points;
-    this.tip.hidden = this.hover === null || !points.length;
-    if (!this.tip.hidden) {
-      const at = x[0] + ((this.hover - L) / (w - L - R)) * (x[1] - x[0]);
-      let best = 0;
-      points.forEach((p, i) => { if (Math.abs(p[0] - at) < Math.abs(points[best][0] - at)) best = i; });
-      const px = sx(points[best][0]);
-      g.strokeStyle = css("--ink-2"); g.lineWidth = 1; g.beginPath(); g.moveTo(px, T); g.lineTo(px, h - B); g.stroke();
-      this.tip.replaceChildren(document.createTextNode(tipTitle(points[best][0])));
-      for (const s of series) {
-        const p = s.points[best];
-        if (!p) continue;
-        mark(px, sy(p[1]), s.color);
-        const row = document.createElement("div"), key = document.createElement("i"), value = document.createElement("b");
-        key.style.borderColor = `var(${s.color})`;
-        value.textContent = `${p[1].toFixed(1)} N `;
-        row.append(key, value, s.name);
-        this.tip.append(row);
-      }
-      const flip = px > w / 2;
-      this.tip.style.left = flip ? "auto" : `${px + 12}px`;
-      this.tip.style.right = flip ? `${w - px + 12}px` : "auto";
-    }
-  }
-}
-
-function legend(id, series) {
-  $(id).replaceChildren(...series.map((s) => {
-    const item = document.createElement("span"), key = document.createElement("i");
-    key.style.borderColor = `var(${s.color})`;
-    if (s.dash) key.className = "dash";
-    item.append(key, s.name);
-    return item;
-  }));
-}
-
-function table(id, head, rows) {
-  const line = (cells, tag) => {
-    const tr = document.createElement("tr");
-    for (const c of cells) { const el = document.createElement(tag); el.textContent = c; tr.append(el); }
-    return tr;
-  };
-  $(id).replaceChildren(line(head, "th"), ...rows.map((r) => line(r, "td")));
-}
-
-const thrustPlot = new Plot("plot-thrust", { unit: "N, four motors", xLabel: "Time (s)" });
-const errorPlot = new Plot("plot-error", { unit: "N, predicted minus true", xLabel: "Command, relative to hover (points)" });
-const OFFSETS = Array.from({ length: 41 }, (_, i) => -0.3 + i * 0.015);
-const nominalThrust = (u) => 4 * (P.hover_thrust + P.thrust_slope * (u - P.hover_command));
-const trueThrust = (u, voltage) => 4 * P.max_thrust * ((Math.min(Math.max(u, 0), 1) * voltage) / P.v_ref) ** 2;
-const errorAt = (offset, voltage) => nominalThrust(P.hover_command + offset) - trueThrust(P.hover_command + offset, voltage);
-
-function drawCharts() {
-  const f = flight, real = f.drones[0], voltage = real.sim.model.voltage;
-  const wide = config.maneuver === "aggressive";
-  const thrustSeries = [
-    { name: "True", color: "--real", points: f.log.map((r) => [r.t, r.real]) },
-    { name: "Physics model", color: "--nominal", points: f.log.map((r) => [r.t, r.nominal]) },
-    { name: "Physics + network", color: "--network", points: f.log.map((r) => [r.t, r.network]) },
-  ];
-  const last = f.log[f.log.length - 1];
-  const x0 = Math.max(0, last.t - WINDOW);
-  const ticks = [];
-  for (let v = Math.ceil(x0); v <= x0 + WINDOW; v += 2) ticks.push(v);
-  thrustPlot.draw({
-    x: [x0, x0 + WINDOW], y: wide ? [0, 25] : [0, 20], xTicks: ticks, yTicks: wide ? [0, 5, 10, 15, 20, 25] : [0, 5, 10, 15, 20],
-    xFormat: String, series: thrustSeries, tipTitle: (v) => `${v.toFixed(1)} s`,
-  });
-  const soc = Math.round(real.sim.model.soc * 100);
-  const now = OFFSETS.map((o) => [o, errorAt(o, voltage)]), full = OFFSETS.map((o) => [o, errorAt(o, P.v_ref)]);
-  const errorSeries = [
-    { name: `Battery now, ${soc}%`, color: "--nominal", points: now },
-    { name: "Full battery", color: "--ink-2", dash: true, points: full },
-  ];
-  const offset = Math.min(Math.max(mean(real.command) - P.hover_command, -0.3), 0.3);
-  errorPlot.draw({
-    x: [-0.3, 0.3], y: [-3, 9], xTicks: [-0.3, -0.15, 0, 0.15, 0.3], yTicks: [-3, 0, 3, 6, 9], zero: true,
-    xFormat: (v) => (v > 0 ? "+" : "") + Math.round(v * 100), series: errorSeries, fill: [now, full],
-    dot: [offset, errorAt(offset, voltage), "--nominal"],
-    tipTitle: (v) => `Command ${v >= 0 ? "+" : ""}${(v * 100).toFixed(0)} points`,
-  });
-  legend("legend-error", errorSeries);
-  if ($("table-error").closest("details").open)
-    table("table-error", ["Command", "Error now (N)", "Full battery (N)"],
-      [-0.3, -0.15, 0, 0.15, 0.3].map((o) => [`${o > 0 ? "+" : ""}${Math.round(o * 100)}`, errorAt(o, voltage).toFixed(2), errorAt(o, P.v_ref).toFixed(2)]));
-  if ($("table-thrust").closest("details").open)
-    table("table-thrust", ["Source", "Thrust (N)"], thrustSeries.map((s) => [s.name, s.points[s.points.length - 1][1].toFixed(2)]));
-}
-
-// ---------- text ----------
-const smooth = {};
-function average(key, value) {
-  smooth[key] = smooth[key] === undefined || flight.t < 0.3 ? value : smooth[key] + 0.12 * (value - smooth[key]);
-  return smooth[key];
-}
-
-function drawText() {
-  const f = flight, [real, nominal, network] = f.drones;
-  const gap = distance(real.sim.pos, nominal.sim.pos), networkGap = distance(real.sim.pos, network.sim.pos);
-  const percent = (d) => `${Math.round(100 * average(d.key, mean(d.command)))}%`;
-  const power = average("power", real.landed !== null ? 0 : real.sim.model.power());
-  $("real-z").textContent = `${real.sim.pos[2].toFixed(2)} m`;
-  $("nominal-z").textContent = `${nominal.sim.pos[2].toFixed(2)} m`;
-  $("real-u").textContent = percent(real);
-  $("nominal-u").textContent = percent(nominal);
-  $("real-p").textContent = `${Math.round(power)} W`;
-  $("network-z").textContent = `${network.sim.pos[2].toFixed(2)} m`;
-  $("network-u").textContent = percent(network);
-  $("network-gap").textContent = `${networkGap.toFixed(2)} m`;
-  $("nominal-gap").textContent = `${gap.toFixed(2)} m`;
-  const bold = (t) => { const b = document.createElement("b"); b.textContent = t; return b; };
-  const say = (...parts) => $("verdict").replaceChildren(...parts);
-  if (config.mode === "same") {
-    if (real.landed !== null) say("The commands that keep the model in the air put the real drone on the ground in ", bold(`${real.landed.toFixed(1)} s`), ". The physics model is ", bold(`${gap.toFixed(2)} m`), " off; with the network, ", bold(`${networkGap.toFixed(2)} m`), ".");
-    else say("All three receive the commands computed for the physics model, which is already ", bold(`${gap.toFixed(2)} m`), " away from the real drone. With the network the gap is ", bold(`${networkGap.toFixed(2)} m`), ".");
-  } else {
-    const extra = 100 * (average("real", mean(real.command)) - average("nominal", mean(nominal.command)));
-    if (extra < 1) say("Each drone has its own controller. On a full battery they need about the same command.");
-    else say("All stay on track, but the real drone needs ", bold(`${extra.toFixed(0)} points`), " more command than the physics model expects, and rising as the battery drains.");
-  }
-}
-
-// ---------- loop ----------
-let dirty = true, previous = null, budget = 0;
-function render() {
-  drawScene(flight.drones[0], css("--real"));
-  drawScene(flight.drones[1], css("--nominal"));
-  drawScene(flight.drones[2], css("--network"));
-  drawCharts();
-  drawText();
-  dirty = false;
-}
-function run(seconds) {
-  budget += seconds;
-  while (budget >= P.dt) {
-    if (flight.endedAt !== null && flight.t - flight.endedAt > 2.5) restart();
-    advance();
-    budget -= P.dt;
-  }
-}
-function frame(now) {
-  const elapsed = previous === null ? 0 : Math.min((now - previous) / 1000, 0.05);
-  previous = now;
-  if (playing) { run(elapsed); dirty = true; }
-  if (dirty) render();
-  requestAnimationFrame(frame);
-}
-
-function reset() { restart(); advance(); dirty = true; }
-function setPlaying(value) { playing = value; $("play").textContent = value ? "Pause" : "Play"; }
-for (const name of ["mode", "maneuver"]) {
-  const wanted = query.get(name);
-  for (const input of document.getElementsByName(name)) {
-    if (input.value === wanted) input.checked = true;
-    if (input.checked) config[name] = input.value;
-    input.addEventListener("change", () => { config[name] = input.value; reset(); });
-  }
-}
-const setSoc = () => { config.soc = $("soc").value / 100; $("socOut").textContent = `${$("soc").value}%`; };
-if (query.get("soc")) $("soc").value = query.get("soc");
-$("soc").addEventListener("input", () => { setSoc(); reset(); });
-$("play").addEventListener("click", () => setPlaying(!playing));
-addEventListener("resize", () => { dirty = true; });
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { dirty = true; });
-for (const d of document.querySelectorAll("details")) d.addEventListener("toggle", () => { dirty = true; });
-
-setSoc();
-legend("legend-thrust", [{ name: "True", color: "--real" }, { name: "Physics model", color: "--nominal" }, { name: "Physics + network", color: "--network" }]);
-setPlaying(query.has("paused") ? false : playing);
-reset();
-// Deterministic stepping, used by the checks and to record the README animation.
-window.demo = { run: (s) => { run(s); render(); }, get flight() { return flight; } };
-requestAnimationFrame(frame);
+</script>
+<script>
+/*__APP__*/
 </script>
 </body>
 </html>

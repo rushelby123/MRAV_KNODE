@@ -37,6 +37,15 @@ class Trajectory:
     def __len__(self) -> int:
         return len(self.x)
 
+    def save(self, path) -> None:
+        arrays = {k: getattr(self, k).numpy() for k in ("x", "u", "extra")}
+        np.savez_compressed(path, dt=self.dt, **arrays)
+
+    @classmethod
+    def load(cls, path) -> Trajectory:
+        with np.load(path) as data:
+            return cls(data["x"], data["u"], float(data["dt"]), data["extra"])
+
 
 class Dataset:
     """A set of trajectories that share the same sampling time."""

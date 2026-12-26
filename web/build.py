@@ -11,17 +11,14 @@ HERE = Path(__file__).parent
 
 
 def page_data() -> dict:
-    data = {
+    return {
         "params": DroneParams().to_dict(),
         "gains": Gains().to_dict(),
         "maneuvers": MANEUVERS,
         "altitude": ALTITUDE,
-        "network": None,
+        # Written by experiments/battery.py: the model named in its "kind", first seed.
+        "network": json.loads((HERE / "network.json").read_text()),
     }
-    network = HERE / "network.json"  # written by experiments/battery.py
-    if network.exists():
-        data["network"] = json.loads(network.read_text())
-    return data
 
 
 def build() -> str:

@@ -110,6 +110,55 @@ const Physics = (() => {
     }
   }
 
+  // Physics model plus the trained network. It reads the voltage measured on the real drone.
+  // The network corrects body-frame accelerations, returned here as an equivalent wrench.
+  class HybridModel extends NominalModel {
+    constructor(params, network) {
+      super(params);
+      this.net = network;
+    }
+    residual(state, command) {
+      const { weights: w, branches } = this.net;
+      const scaled = (v, key) => v.map((a, i) => (a - w[key + "_mean"][i]) / w[key + "_std"][i]);
+      const x = scaled(state, "x");
+      const shared = [...scaled(command, "u"), ...scaled([this.voltage], "z")];
+      const out = Array(state.length).fill(0);
+      branches.forEach((b, k) => {
+        let h = [...b.states.map((i) => x[i]), ...shared];
+        for (let layer = 0; w[`nets.${k}.${layer}.weight`]; layer += 2) {
+          if (layer) h = h.map((v) => Math.max(v, 0));
+          const bias = w[`nets.${k}.${layer}.bias`];
+          h = matVec(w[`nets.${k}.${layer}.weight`], h).map((v, i) => v + bias[i]);
+        }
+        b.corrects.forEach((i, j) => (out[i] = h[j] * w.residual_std[i]));
+      });
+      return out;
+    }
+    // Total thrust the model expects for a command, given the motion of the drone.
+    predictedThrust(command, sim) {
+      const extra = this.residual(learningState(sim), command);
+      return this.staticThrust(command).reduce((s, v) => s + v, 0) + this.p.mass * extra[5];
+    }
+    step(command, rot, vel, omega, dt) {
+      const [force, torque] = super.step(command, rot, vel, omega, dt);
+      const p = this.p;
+      const body = [0, 1, 2].map((j) => rot.reduce((s, row, i) => s + row[j] * vel[i], 0));
+      const extra = this.residual([0, 0, 0, ...body, 0, 0, 0, 0, ...omega], command);
+      const lift = matVec(rot, extra.slice(3, 6));
+      const inertia = [p.jx, p.jy, p.jz];
+      return [
+        force.map((f, i) => f + p.mass * lift[i]),
+        torque.map((t, i) => t + inertia[i] * extra[10 + i]),
+      ];
+    }
+  }
+
+  function learningState(sim) {
+    const rot = sim.rot;
+    const body = [0, 1, 2].map((j) => rot.reduce((s, row, i) => s + row[j] * sim.vel[i], 0));
+    return [...sim.pos, ...body, ...sim.quat, ...sim.omega];
+  }
+
   // Semi-implicit Euler on a free rigid body, as MuJoCo does.
   class Simulator {
     constructor(model) {
@@ -207,6 +256,6 @@ const Physics = (() => {
     }
   }
 
-  return { NominalModel, RealModel, Simulator, Controller, reference, quatToMatrix, loadedVoltage };
+  return { NominalModel, RealModel, HybridModel, Simulator, Controller, reference, quatToMatrix, loadedVoltage };
 })();
 if (typeof module !== "undefined") module.exports = Physics;

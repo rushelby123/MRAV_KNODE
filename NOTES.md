@@ -56,7 +56,7 @@ was not tested.
   thrust limits.
 - **Battery**: one model covers every charge. It reads the voltage measured where the prediction starts.
 - **Review**: a separate reviewer recomputed the thesis table from the raw files; its findings and the tests added for
-  them are in `PROGRESS.md` and `tests/test_hexarotor_review.py`.
+  them are in `tests/test_hexarotor_review.py`.
 
 ## Way of working
 

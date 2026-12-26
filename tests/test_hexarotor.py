@@ -325,7 +325,7 @@ def test_main_recordings_have_no_friction():
     assert errors["linear"][0] < 1e-4 and errors["angular"][0] < 1e-4
 
 
-# Table of KNODE_LAB_PLAN.md: horizon -> physics (linear, angular), network (linear, angular).
+# Table of the thesis results: horizon -> physics (linear, angular), network (linear, angular).
 TABLE = {
     "free": {
         0.1: (0.0245, 0.0072, 0.0008, 0.0058),

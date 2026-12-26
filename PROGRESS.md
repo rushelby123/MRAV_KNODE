@@ -5,7 +5,8 @@ Plan: `KNODE_LAB_PLAN.md`. Contracts: `docs/interfaces.md`. Branch: `feature/kno
 | Wave | State |
 |---|---|
 | 0 Agents, contracts, fixture | done |
-| 1 Hexarotor and old weights; renderer choice; first review | next |
+| 1 Hexarotor and old weights | merged; first review running |
+| 1 Renderer choice | running |
 | 2 Training, page, server | |
 | 3 Final scene, quadrotor, motor lag | |
 | 4 README, GIF, final review | |
@@ -14,7 +15,13 @@ Plan: `KNODE_LAB_PLAN.md`. Contracts: `docs/interfaces.md`. Branch: `feature/kno
 
 - The table of old weights in the plan is reproduced to 5 digits by an independent script.
 - `Test_data_0` and `Training_data_0` at `5e86b7e` are the same file. It is a hover, excluded from new tests.
-- With an external wrench, the true parameters do not reproduce the recordings: 0.015 m/s and 0.040 rad/s
-  at 0.5 s, 0.91 m/s at 2 s. In free flight they do. The cause is open.
+- The true parameters reproduce the recordings (1e-5 m/s at 0.5 s) only with the thesis friction term
+  `-d1 * gamma`, subtracted from all six wrench components. Without it: 0.015 m/s at 0.5 s.
+- `c_t / c_f` gives a rotor torque of 17.3 N m per N of thrust in the thesis parameters. That is not
+  physically plausible; `c_t` alone (0.020 m) would be. To be checked by Gabriele. The lab keeps the thesis
+  value, because the recorded flights and the old weights depend on it.
+- MG-2 weights: no convention found under which they beat the physics on the recordings. Not shown.
+- Observer on recorded tests 1-10, RMSE in N / N m: MO 0.737 / 0.278, NeMO with the old weights
+  0.200 / 0.278, true parameters 0.198 / 0.225. The old network helps on force, not on torque.
 - A least-squares linear residual reaches 3e-5 m/s at 0.5 s in free flight, better than in the plan.
 - Request added: the video shows the external wrench, true and estimated (MO and NeMO). Contract sections 6-7.

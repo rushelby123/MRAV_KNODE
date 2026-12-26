@@ -59,7 +59,9 @@ and JavaScript (`Lab.setupKey`) must agree; a test compares them.
 **Run hash**: first 12 hex digits of the SHA-256 of the canonical JSON of
 `{setup, data: {source, noise, seed}, model, seed}`.
 
-- `data.source`: `recorded-5e86b7e` (friction 0.001), `recorded-main` (friction 0) or `generated`.
+- `data.source`: `recorded-5e86b7e` (friction 0.001, applied as `-0.001 u` on all six components of the
+  body wrench: small, but needed to reproduce the data), `recorded-main` (friction 0, training flights
+  only) or `generated`.
 - `data.noise`: 0 or 1, multiplies the standard noise of `experiments/battery.py`.
 - `model`: `linear`, `linear+network`, `paper`, or `thesis` (the old weights, not trainable).
 
@@ -107,6 +109,12 @@ knode.residual:       predict(exported, z), rollout_error(...), fit_linear(...),
 knode.runs:           train(setup, model, seed, data, on_progress, should_stop) -> exported dict,
                       cached in runs/<hash>/model.json
 ```
+
+`residual` is `None`, an array of wrenches, or a function `r(x, u, w_ext)`. `fly_setup` also takes
+`wrench`, `excitation` and the maneuver `"random"`; `Flight.wrench` holds the applied push. The model
+`thesis` has `seconds: null`. `knode.residual.predict` replaces `knode_drone.residuals.evaluate`: keep one
+implementation. With motor lag the hexarotor thrust is updated once per sample and then held:
+`T += (1 - exp(-dt / tau)) (u - T)`; JavaScript must do the same.
 
 `on_progress` receives `{"phase", "step", "steps", "loss", "physics_loss", "elapsed"}`.
 

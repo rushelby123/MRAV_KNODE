@@ -19,6 +19,9 @@ dev = ["pytest>=8", "ruff>=0.6", "torchdiffeq>=0.2.4", "mujoco>=3.2", "matplotli
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+knode_drone = ["data/*"]
+
 # CPU-only wheels: no GPU is needed, and the CUDA build is several GB.
 [[tool.uv.index]]
 name = "pytorch-cpu"

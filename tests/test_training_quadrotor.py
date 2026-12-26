@@ -17,9 +17,11 @@ import torch
 from knode import residual, runs
 from knode.residual import (
     QUADROTOR_INPUTS,
+    Stage,
     hover_input,
     lag_filtered,
     learn_lag,
+    observer_error,
     residual_function,
     rollout_error,
 )
@@ -41,8 +43,7 @@ SMALL = runs.Config(
     test_random=1,
     wrench_random=1,
     named=False,
-    stages=((1, 30, 64), (25, 3, 16)),
-    check_every=10,
+    stages=(Stage(0, 30, 64, check_every=10), Stage(25, 3, 16)),
 )
 
 
@@ -71,6 +72,21 @@ def voltage_model(gain=1.0):
     b = np.zeros(6)
     b[2] = -15 * gain
     return {"inputs": QUADROTOR_INPUTS, "linear": {"A": a.tolist(), "b": b.tolist()}, "nets": []}
+
+
+def test_the_observer_reads_the_present_voltage():
+    """A prediction holds the voltage of its start; the observer has the one of every sample."""
+    flight = synthetic(3, steps=400)
+    voltage = 15 + np.linspace(1.0, -1.0, 400)
+    states = [flight.state[0]]
+    for k in range(399):
+        push = np.array([0, 0, voltage[k] - 15, 0, 0, 0])
+        states.append(DYNAMICS.step(states[-1], flight.command[k], None, push))
+    flight = replace(flight, state=np.array(states), voltage=voltage)
+    mo = observer_error(DYNAMICS, [flight, flight])
+    nemo = observer_error(DYNAMICS, [flight, flight], voltage_model())
+    assert mo["force"] > 0.4
+    assert nemo["force"] < 1e-9
 
 
 def test_hover_input_is_the_believed_hover_command():
@@ -170,7 +186,7 @@ def test_quadrotor_battery_identity_and_charges(tmp_path):
     assert all(runs.CHARGES[0] <= c <= runs.CHARGES[1] for c in charges)
     assert max(charges) - min(charges) > 0.3
     assert model["inputs"] == QUADROTOR_INPUTS and model["lag"] is None
-    assert set(model["metrics"]) == {"horizons", "free", "wrench"}
+    assert set(model["metrics"]) == {"horizons", "free", "wrench", "observer"}
 
 
 def test_quadrotor_hybrid_trains_and_reproduces_its_metrics(tmp_path):
@@ -275,6 +291,8 @@ def test_flight_processes_die_with_their_parent():
 
 
 def test_cache_version(tmp_path, monkeypatch):
+    for platform in ("hexarotor", "quadrotor"):  # whatever the present versions are
+        monkeypatch.setitem(runs.CACHE_VERSION, platform, 1)
     setup = PRESETS["M"]
     model = runs.train(setup, "linear", runs_dir=tmp_path, config=SMALL)
     path = tmp_path / model["hash"] / "model.json"

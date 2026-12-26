@@ -40,6 +40,7 @@ from .residual import (
     lag_filtered,
     layout,
     learn_lag,
+    observer_error,
     rollout_error,
 )
 
@@ -49,13 +50,16 @@ MODELS = ("linear", "linear+network", "paper")
 # result: CACHE_VERSION for training and scoring, FLIGHTS_VERSION for the generated flights. Cached
 # files without a version are version 1. The quadrotor has its own number, so that a change of its
 # training leaves the hexarotor results alone.
-CACHE_VERSION = {"hexarotor": 1, "quadrotor": 1}
+CACHE_VERSION = {"hexarotor": 2, "quadrotor": 2}
 FLIGHTS_VERSION = {"hexarotor": 1, "quadrotor": 1}
 # Processes that generate flights.
 FLIGHT_PROCESSES = 3
 # Standard deviation of the sensor noise on [p, v, q, w], as in experiments/battery.py.
 NOISE = np.repeat([0.005, 0.03, 0.002, 0.02], [3, 3, 4, 3])
 VOLTAGE_NOISE = 0.05  # V, as in experiments/battery.py
+# Gain of the wrench observer [1/s], without and with sensor noise: the observer differentiates the
+# velocity, so with noise a fast one shows little else.
+GAINS = (100.0, 10.0)
 
 
 class Stopped(RuntimeError):
@@ -76,8 +80,6 @@ class Config:
     wrench_random: int = 4
     named: bool = True
     stages: tuple = STAGES
-    lr: float = 1e-3
-    check_every: int = 25
 
 
 # Named maneuvers as (name, amplitude factor, frequency factor). Training and test use different
@@ -317,24 +319,31 @@ def evaluate_model(
 ):
     """The metrics of section 3: test flights, free and pushed, for the physics and the model.
 
+    Both uses of a model are scored: predicting the motion, and telling the external wrench.
+
     After a stop request the predictions start ten times more rarely, so that the model is saved
     in time.
     """
     dynamics = make_model_dynamics(setup)
     metrics = {"horizons": list(HORIZONS)}
+    observer = {"gain": GAINS[1] if noise else GAINS[0]}
+    models = {"physics": None} | ({"model": exported} if exported is not None else {})
     for split in ("free", "wrench"):
         flights = data.get(split)
         if not flights:
-            metrics[split] = None
+            metrics[split] = observer[split] = None
             continue
         measured = add_noise(flights, seed + len(split)) if noise else None
         every = 200 if should_stop and should_stop() else 20
         metrics[split] = {
             name: rollout_error(dynamics, flights, residual, measured=measured, every=every)
-            for name, residual in (("physics", None), ("model", exported))
-            if name == "physics" or residual is not None
+            for name, residual in models.items()
         }
-    return metrics
+        observer[split] = {
+            name: observer_error(dynamics, flights, residual, observer["gain"], measured=measured)
+            for name, residual in models.items()
+        }
+    return metrics | {"observer": observer}
 
 
 def commit() -> str:
@@ -431,8 +440,6 @@ def train(
                 names=names,
                 branches=branches,
                 stages=config.stages,
-                lr=config.lr,
-                check_every=config.check_every,
                 on_progress=on_progress,
                 should_stop=should_stop,
             )

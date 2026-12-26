@@ -8,14 +8,17 @@ added to the wrench of the physics model. A model is stored as in section 3 of t
 from __future__ import annotations
 
 import time
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 import numpy as np
 import torch
 
+from knode_drone.observer import observe
 from knode_drone.rigid import ModelDynamics, _backend, like, normalize, to_body
 
 HORIZONS = (0.1, 0.5, 1.0, 2.0)
+# What `rollout_error` compares: position [m], linear and angular velocity [m/s, rad/s].
+PARTS = {"position": slice(0, 3), "linear": slice(3, 6), "angular": slice(10, 13)}
 # Inputs of the trained models: rotor thrusts, body velocity, body rates.
 INPUTS = [f"u{i}" for i in range(6)] + [f"vb{i}" for i in range(3)] + [f"w{i}" for i in range(3)]
 # Columns of INPUTS read by each branch, and the wrench components it corrects: as in the paper,
@@ -41,8 +44,34 @@ def layout(platform: str):
     return QUADROTOR_INPUTS, branches_for(QUADROTOR_INPUTS)
 
 
-# (horizon in steps, maximum iterations, batch size)
-STAGES = ((1, 1200, 256), (25, 150, 64), (50, 80, 64))
+@dataclass(frozen=True)
+class Stage:
+    """A piece of the training of the networks, with Adam.
+
+    With `horizon` 0 it is a regression on the residual wrench of single samples: nothing is
+    integrated, so its steps are cheap and many. Otherwise the loss is the prediction error over
+    `horizon` steps, on pieces of flight.
+    """
+
+    horizon: int
+    iterations: int
+    batch: int
+    lr: float = 1e-3
+    decay: bool = True  # the rate falls to a thousandth along a cosine
+    patience: int | None = 8  # checks without improvement before stopping; None: never early
+    check_every: int = 25
+
+    @property
+    def work(self) -> int:
+        """Length on the progress bar, roughly proportional to the time."""
+        return self.iterations * max(self.horizon, 1)
+
+
+STAGES = (
+    Stage(0, 20_000, 512, lr=2e-3, patience=None, check_every=500),
+    Stage(25, 150, 256),
+    Stage(50, 80, 256),
+)
 
 
 def features(names, x, u, w_ext=None, voltage=None):
@@ -63,18 +92,21 @@ def features(names, x, u, w_ext=None, voltage=None):
     }
     if voltage is not None:
         volts = (voltage + 0 * x[..., 0])[..., None]
-        groups |= {"Vu": volts * u, "Vusq": (volts * u) ** 2}
+        groups |= {"voltage": volts, "Vu": volts * u, "Vusq": (volts * u) ** 2}
     groups["usq"] = u**2
-    columns = []
+    # Consecutive columns of a group are read as one slice: a few operations instead of one each,
+    # which is what makes training through many integration steps affordable.
+    pieces = []  # [group, first column, last column + 1]
     for name in names:
         if voltage is None and name.startswith(("voltage", "Vu")):
             raise ValueError("this model needs the voltage")
-        if name == "voltage":
-            columns.append(volts[..., 0])
+        group = name.rstrip("0123456789")
+        i = int(name[len(group) :] or 0)
+        if pieces and pieces[-1][0] == group and pieces[-1][2] == i:
+            pieces[-1][2] += 1
         else:
-            group = name.rstrip("0123456789")
-            columns.append(groups[group][..., int(name[len(group) :])])
-    return _backend(x).stack(columns, -1)
+            pieces.append([group, i, i + 1])
+    return _backend(x).concatenate([groups[g][..., a:b] for g, a, b in pieces], -1)
 
 
 def predict(exported: dict, z):
@@ -151,7 +183,7 @@ def rollout_error(
     every=20,
     measured_voltage=False,
 ):
-    """RMSE of the twist at the end of each horizon, with the protocol of the lab plan.
+    """RMSE of position and twist at the end of each horizon, with the protocol of the lab plan.
 
     Predictions start every `every` samples (20 in the protocol) from index 5 and
     receive the recorded inputs and wrench. `residual` is what `ModelDynamics` accepts, or an
@@ -160,7 +192,7 @@ def rollout_error(
     one. A model that reads the voltage gets the one measured where the prediction starts, held:
     later values are not known at that time. `measured_voltage=True` gives it the recorded
     voltage along the horizon, which is not a forecast.
-    Returns {"linear": [m/s], "angular": [rad/s]}, one value per horizon.
+    Returns {"position": [m], "linear": [m/s], "angular": [rad/s]}, one value per horizon.
     """
     seen_flights = measured or flights
     inputs = flights
@@ -197,10 +229,51 @@ def rollout_error(
         x = dynamics.step(x, command[i], wrench[i], bind(voltage), dt)
         if k in steps:
             e = x - truth[start + k]
-            sums = np.stack([(e[:, 3:6] ** 2).sum(1), (e[:, 10:13] ** 2).sum(1)], 1)
-            squares[steps.index(k)].append(sums)
+            sums = [(e[:, part] ** 2).sum(1) for part in PARTS.values()]
+            squares[steps.index(k)].append(np.stack(sums, 1))
     rmse = [np.sqrt(np.concatenate(s).mean(0)) for s in squares]
-    return {"linear": [float(r[0]) for r in rmse], "angular": [float(r[1]) for r in rmse]}
+    return {name: [float(r[i]) for r in rmse] for i, name in enumerate(PARTS)}
+
+
+def observer_error(
+    dynamics: ModelDynamics,
+    flights,
+    residual=None,
+    gain: float = 100.0,
+    dt=0.004,
+    measured=None,
+    skip: int = 250,
+) -> dict:
+    """RMSE of the external wrench told by the observer: {"force": N, "torque": N m}.
+
+    Without `residual` it scores the MO, with an exported model the NeMO that uses it. The error is
+    the norm over the three axes; the first `skip` samples of every flight, one second, are left
+    out. With `measured` (the same flights seen by noisy sensors) the observer reads those. The
+    recorded wrench is only compared with the estimate. The observer has no future to predict, so
+    a model that reads the voltage gets the present one.
+    """
+    seen = measured or flights
+    squares = []
+    for length in sorted({len(f.state) for f in flights}):  # equal lengths go in one batch
+        pairs = [(f, s) for f, s in zip(flights, seen, strict=True) if len(f.state) == length]
+        inputs = [s for _, s in pairs]
+        function = None
+        if residual is not None:
+            if residual.get("lag"):
+                inputs = lag_filtered(inputs, residual["lag"]["tau"], hover_input(dynamics), dt)
+            bind = _bind(residual)
+            function = bind(None)
+            if "voltage" in residual["inputs"]:
+                volts = np.stack([s.voltage for _, s in pairs], 1)
+                function = [bind(v) for v in volts]
+        states = np.stack([s.state for _, s in pairs], 1)
+        commands = np.stack([f.command for f in inputs], 1)
+        truth = np.stack([f.wrench for f, _ in pairs], 1)
+        error = observe(dynamics, states, commands, dt, gain, function) - truth
+        squares.append(error[skip:].reshape(-1, 6) ** 2)
+    squares = np.concatenate(squares)
+    parts = {"force": slice(0, 3), "torque": slice(3, 6)}
+    return {k: float(np.sqrt(squares[:, part].sum(1).mean())) for k, part in parts.items()}
 
 
 def learn_lag(
@@ -289,6 +362,18 @@ def fit_linear(dynamics: ModelDynamics, flights, names=INPUTS, dt=0.004) -> dict
     return {"A": a.tolist(), "b": (r.mean(0) - a @ mean).tolist()}
 
 
+def _whitening(z: np.ndarray) -> np.ndarray:
+    """The matrix that turns standardized columns into uncorrelated ones of unit variance.
+
+    In flight the rotor thrusts move almost together: along three directions they change a hundred
+    times less than along the others, and those are the ones that turn the drone. Directions that
+    never change in the data are dropped, or a tiny change after training would look enormous.
+    """
+    values, vectors = np.linalg.eigh(z.T @ z / len(z))
+    used = values > 1e-8 * values.max()
+    return (vectors * np.where(used, 1 / np.sqrt(np.where(used, values, 1.0)), 0.0)).T
+
+
 class _Windows:
     """Pieces of flights as float32 tensors."""
 
@@ -331,19 +416,21 @@ def fit_network(
     branches=BRANCHES,
     hidden: int = 64,
     stages=STAGES,
-    lr: float = 1e-3,
-    check_every: int = 25,
-    patience: int = 8,
+    whiten: bool = True,
     on_progress=None,
     should_stop=None,
     dt: float = 0.004,
 ):
-    """Train the networks on the prediction error over more and more steps.
+    """Train the networks: a long regression on the residual wrench, then a short fine-tuning on
+    the prediction error over more and more steps.
 
     With `linear` the model is that linear part (kept fixed) plus the networks, without it the
     networks alone. The last layers start at zero, so training starts from the linear model, or
     from the physics. The weights kept are those with the lowest validation loss at the longest
-    horizon, the start included: a network that never helps leaves the model as it was.
+    horizon, the start included: a stage that does not help leaves the model as it was.
+
+    With `whiten` the networks are trained on uncorrelated inputs. The change of coordinates is
+    linear and ends up in the first layer, so the exported format does not know about it.
 
     Returns (nets, info). `nets` is in the exported format, `info` holds the validation losses.
     """
@@ -356,11 +443,15 @@ def fit_network(
     std = np.where(std > 1e-6, std, 1.0)
     scale = np.maximum(np.sqrt((r**2).mean(0)), 1e-3)  # N and N m
 
+    def tensor(value):
+        return torch.as_tensor(value, dtype=torch.float32)
+
     def uniform(*shape, bound):
         return (2 * torch.rand(*shape, generator=generator) - 1) * bound
 
-    nets, parameters = [], []
+    nets, mixing, parameters = [], [], []
     for columns, outputs in branches:
+        columns, outputs = list(columns), list(outputs)
         bound = len(columns) ** -0.5
         layers = [
             {
@@ -370,29 +461,37 @@ def fit_network(
             {"W": torch.zeros(len(outputs), hidden), "b": torch.zeros(len(outputs))},
         ]
         parameters += [p.requires_grad_() for layer in layers for p in layer.values()]
+        standard = (z[:, columns] - mean[columns]) / std[columns]
+        mixing.append(tensor(_whitening(standard) if whiten else np.eye(len(columns))))
         nets.append(
             {
-                "inputs": list(columns),
-                "outputs": list(outputs),
-                "mean": torch.as_tensor(mean[list(columns)], dtype=torch.float32),
-                "std": torch.as_tensor(std[list(columns)], dtype=torch.float32),
+                "inputs": columns,
+                "outputs": outputs,
+                "mean": tensor(mean[columns]),
+                "std": tensor(std[columns]),
                 "scale": [float(scale[i]) for i in outputs],
                 "layers": layers,
             }
         )
-    fixed = None
-    if linear:
-        fixed = {k: torch.as_tensor(v, dtype=torch.float32) for k, v in linear.items()}
-    model = {"linear": fixed, "nets": nets}
+    fixed = {k: tensor(v) for k, v in linear.items()} if linear else None
+
+    def folded() -> list[dict]:
+        """The networks in the exported format: the first layer reads the standardized inputs."""
+        return [
+            net | {"layers": [net["layers"][0] | {"W": net["layers"][0]["W"] @ mix}]
+                             + net["layers"][1:]}
+            for net, mix in zip(nets, mixing, strict=True)
+        ]  # fmt: skip
 
     def residual(voltage):
+        model = {"linear": fixed, "nets": folded()}
         return lambda x, u, w_ext: predict(model, features(names, x, u, w_ext, voltage))
 
     # Typical change of the twist in one sample: translation and rotation weigh the same.
     change = np.concatenate(
         [np.diff(np.concatenate([f.state[:, 3:6], f.state[:, 10:13]], 1), axis=0) for f in train]
     )
-    change = torch.as_tensor(np.maximum(np.sqrt((change**2).mean(0)), 1e-6), dtype=torch.float32)
+    change = tensor(np.maximum(np.sqrt((change**2).mean(0)), 1e-6))
 
     def loss_on(batch, make):
         x, u, w, voltage = batch
@@ -405,7 +504,14 @@ def fit_network(
             total = total + (twist / (change * len(u))).pow(2).mean()
         return total / len(u)
 
-    check = _Windows(validation, max(h for h, _, _ in stages)).spread(512)
+    inputs, target, weight = tensor(z), tensor(r), tensor(scale)
+
+    def regression_loss(index):
+        """Mean squared error on the residual wrench, every component scaled by its size."""
+        error = predict({"linear": None, "nets": folded()}, inputs[index]) - target[index]
+        return (error / weight).pow(2).mean()
+
+    check = _Windows(validation, max(1, *(s.horizon for s in stages))).spread(512)
 
     def validate(make=residual):
         with torch.inference_mode():
@@ -422,7 +528,7 @@ def fit_network(
     physics = validate(None)
     start = best = validate()
     best_weights = snapshot()
-    steps = sum(n for _, n, _ in stages)
+    steps = sum(s.work for s in stages)
     done = 0  # position on the progress bar, which skips what early stopping saves
     taken = 0  # optimizer steps really made
     stopped = False
@@ -441,26 +547,34 @@ def fit_network(
             )
 
     report("start", start)
-    before = 0
-    for horizon, iterations, size in stages:
+    before, after = 0, []
+    for stage in stages:
         if stopped:
             break
         restore(best_weights)
-        windows = _Windows(train, horizon)
-        optimizer = torch.optim.Adam(parameters, lr=lr)
-        done, stale, phase = before, 0, f"horizon {horizon}"
-        before += iterations
-        for i in range(1, iterations + 1):
+        windows = _Windows(train, stage.horizon) if stage.horizon else None
+        available = len(windows.starts) if windows else len(inputs)
+        optimizer = torch.optim.Adam(parameters, lr=stage.lr)
+        phase = f"horizon {stage.horizon}" if stage.horizon else "residual wrench"
+        done, stale = before, 0
+        before += stage.work
+        for i in range(1, stage.iterations + 1):
             stopped = bool(should_stop and should_stop())
             if not stopped:
-                index = torch.randint(len(windows.starts), (size,), generator=generator)
+                if stage.decay:
+                    cosine = (1 + np.cos(np.pi * (i - 1) / stage.iterations)) / 2
+                    optimizer.param_groups[0]["lr"] = float(stage.lr * (0.001 + 0.999 * cosine))
+                index = torch.randint(available, (stage.batch,), generator=generator)
                 optimizer.zero_grad()
-                loss_on(windows.batch(index), residual).backward()
+                if windows:
+                    loss_on(windows.batch(index), residual).backward()
+                else:
+                    regression_loss(index).backward()
                 torch.nn.utils.clip_grad_norm_(parameters, 10.0)
                 optimizer.step()
-                done += 1
+                done += max(stage.horizon, 1)
                 taken += 1
-                if i % check_every and i != iterations:
+                if i % stage.check_every and i != stage.iterations:
                     continue
             score = validate()
             if score < best:  # false for NaN
@@ -468,8 +582,9 @@ def fit_network(
             else:
                 stale += 1
             report(phase, score)
-            if stopped or stale >= patience:
+            if stopped or (stage.patience and stale >= stage.patience):
                 break
+        after.append(best)
     restore(best_weights)
 
     def plain(value):
@@ -482,11 +597,12 @@ def fit_network(
             "std": plain(net["std"]),
             "layers": [{k: plain(v) for k, v in layer.items()} for layer in net["layers"]],
         }
-        for net in nets
+        for net in folded()
     ]
     info = {
         "physics": physics,
         "start": start,
+        "stages": after,  # best validation loss at the end of every stage
         "best": best,
         "iterations": taken,
         "stopped": stopped,

@@ -7,14 +7,18 @@ import torch
 from knode import runs
 from knode.residual import (
     INPUTS,
+    Stage,
+    _whitening,
     features,
     fit_linear,
     fit_network,
+    observer_error,
     predict,
     residual_function,
     rollout_error,
 )
 from knode_drone.hexarotor import HexaParams
+from knode_drone.observer import observe
 from knode_drone.platforms import make_model_dynamics
 from knode_drone.rotations import quat_to_matrix
 from knode_drone.setup import PRESETS
@@ -27,8 +31,7 @@ SMALL = runs.Config(
     test_random=1,
     wrench_random=1,
     named=False,
-    stages=((1, 40, 64), (25, 4, 16)),
-    check_every=10,
+    stages=(Stage(0, 40, 64, check_every=10), Stage(25, 4, 16)),
 )
 DYNAMICS = make_model_dynamics(PRESETS["MG-1"])
 
@@ -87,10 +90,14 @@ def test_hybrid_is_never_worse_than_its_linear_start(synthetic):
     train, validation = synthetic
     linear = fit_linear(DYNAMICS, train)
     nets, info = fit_network(
-        DYNAMICS, train, validation, linear, stages=((1, 30, 64), (25, 5, 16)), lr=0.3,
-        check_every=10,
+        DYNAMICS, train, validation, linear,
+        stages=(
+            Stage(0, 30, 64, lr=0.3, check_every=10),
+            Stage(1, 30, 64, lr=0.3, check_every=10),
+            Stage(25, 5, 16, lr=0.3, check_every=10),
+        ),
     )  # fmt: skip
-    assert info["iterations"] == 35
+    assert info["iterations"] == 65
     assert info["best"] == info["start"]
     z = features(INPUTS, validation[0].state, validation[0].command)
     hybrid = predict({"linear": linear, "nets": nets}, z)
@@ -102,8 +109,9 @@ def test_early_stopping(synthetic):
     linear = fit_linear(DYNAMICS, train)
     seen = []
     _, info = fit_network(
-        DYNAMICS, train, validation, linear, stages=((1, 500, 64),), lr=0.3, check_every=10,
-        patience=2, on_progress=seen.append,
+        DYNAMICS, train, validation, linear,
+        stages=(Stage(1, 500, 64, lr=0.3, check_every=10, patience=2),),
+        on_progress=seen.append,
     )  # fmt: skip
     assert info["iterations"] == 20
     assert seen[-1]["step"] == 20 and seen[-1]["steps"] == 500
@@ -112,14 +120,60 @@ def test_early_stopping(synthetic):
 def test_network_alone_learns(synthetic):
     train, validation = synthetic
     nets, info = fit_network(
-        DYNAMICS, train, validation, None, stages=((1, 600, 64),), lr=3e-3, check_every=50
-    )
+        DYNAMICS, train, validation, None,
+        stages=(Stage(0, 3000, 64, lr=3e-3, patience=None, check_every=50),),
+    )  # fmt: skip
     assert info["start"] == pytest.approx(info["physics"])
     assert info["best"] < 0.5 * info["start"]
     model = {"inputs": INPUTS, "linear": None, "nets": nets}
     before = rollout_error(DYNAMICS, validation, None, [0.2])
     after = rollout_error(DYNAMICS, validation, model, [0.2])
     assert after["linear"][0] < before["linear"][0]
+
+
+def test_whitening_makes_the_inputs_uncorrelated():
+    rng = np.random.default_rng(0)
+    together = rng.normal(size=(4000, 1))
+    z = np.concatenate([together + 0.01 * rng.normal(size=(4000, 3)), np.zeros((4000, 1))], 1)
+    white = z @ _whitening(z).T
+    size = np.sqrt((white**2).mean(0))
+    assert np.allclose(np.sort(size), [0, 1, 1, 1])  # the constant input is dropped
+    used = white[:, size > 0.5]
+    assert np.allclose(used.T @ used / len(used), np.eye(3), atol=1e-9)
+
+
+def test_the_paper_network_learns_the_wrong_parameters(tmp_path):
+    """In flight the thrusts move together, and their small differences are what turns the drone.
+
+    Without uncorrelated inputs the network misses them: this is why, until version 1 of the lab
+    models, it did not improve the physics model of MG-1. Here that gives 0.96 to 1.
+    """
+    flights = runs.generated_flights(PRESETS["MG-1"], SMALL, runs_dir=tmp_path)
+    stages = (Stage(0, 1500, 256, lr=3e-3, patience=None, check_every=250), Stage(25, 0, 64))
+    _, info = fit_network(DYNAMICS, flights["train"], flights["validation"], stages=stages)
+    assert info["best"] < 0.05 * info["physics"]
+
+
+def test_observer_error(synthetic):
+    """The MO reads the residual as a push; the NeMO that knows it reads nothing."""
+    a, b = known_residual()
+    known = {"inputs": INPUTS, "linear": {"A": a.tolist(), "b": b.tolist()}, "nets": []}
+    flights = synthetic[0]
+    mo = observer_error(DYNAMICS, flights, skip=50)
+    nemo = observer_error(DYNAMICS, flights, known, skip=50)
+    assert mo["force"] > 0.3 and mo["torque"] > 0.03
+    assert nemo["force"] < 1e-9 and nemo["torque"] < 1e-9
+    # Together or one at a time, the flights give the same estimates.
+    alone = [observe(DYNAMICS, f.state, f.command, residual=residual_function(known, None))
+             for f in flights]  # fmt: skip
+    states, commands = (np.stack([getattr(f, k) for f in flights], 1) for k in ("state", "command"))
+    together = observe(DYNAMICS, states, commands, residual=residual_function(known, None))
+    assert np.allclose(np.stack(alone, 1), together, atol=1e-12)
+    # Flights of different lengths are scored too, sample by sample.
+    short = Flight(*(getattr(flights[1], k)[:120] for k in Flight.__dataclass_fields__))
+    mixed = observer_error(DYNAMICS, [flights[0], short], skip=50)["force"]
+    parts = [observer_error(DYNAMICS, [f], skip=50)["force"] for f in (flights[0], short)]
+    assert mixed == pytest.approx(np.sqrt((200 * parts[0] ** 2 + 70 * parts[1] ** 2) / 270))
 
 
 def test_export_round_trips(tmp_path):
@@ -133,8 +187,11 @@ def test_export_round_trips(tmp_path):
     again = runs.evaluate_model(PRESETS["MGD"], loaded, flights)
     for split in ("free", "wrench"):
         for who in ("physics", "model"):
-            for part in ("linear", "angular"):
+            for part in ("position", "linear", "angular"):
                 assert again[split][who][part] == pytest.approx(loaded["metrics"][split][who][part])
+            for part in ("force", "torque"):
+                stored = loaded["metrics"]["observer"][split][who][part]
+                assert again["observer"][split][who][part] == pytest.approx(stored)
     # NumPy and PyTorch evaluate it the same way.
     z = np.random.default_rng(0).normal(size=(5, len(INPUTS)))
     assert np.allclose(predict(loaded, z), predict(loaded, torch.tensor(z)).numpy(), atol=1e-6)
@@ -153,7 +210,9 @@ def test_cache_returns_the_same_result(tmp_path, monkeypatch):
 
 
 def test_stop_keeps_the_best_weights(tmp_path):
-    long = runs.Config(**{**SMALL.__dict__, "stages": ((1, 10_000, 64),), "check_every": 1000})
+    long = runs.Config(
+        **{**SMALL.__dict__, "stages": (Stage(1, 10_000, 64, decay=False, check_every=1000),)}
+    )
     calls, progress = [], []
     runs.generated_flights(PRESETS["MGD"], long, runs_dir=tmp_path)  # no calls to stop
 
@@ -171,7 +230,7 @@ def test_stop_keeps_the_best_weights(tmp_path):
     assert set(progress[-1]) == {"phase", "step", "steps", "loss", "physics_loss", "elapsed"}
     assert progress[-1]["step"] == 60
     # A stopped run is not a cache hit.
-    short = runs.Config(**{**SMALL.__dict__, "stages": ((1, 5, 64),)})
+    short = runs.Config(**{**SMALL.__dict__, "stages": (Stage(1, 5, 64),)})
     assert "stopped" not in runs.train(PRESETS["MGD"], "paper", runs_dir=tmp_path, config=short)
 
 

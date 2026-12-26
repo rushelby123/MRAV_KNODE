@@ -17,10 +17,13 @@ def observe(
 ) -> np.ndarray:
     """Estimate the external wrench from states and inputs only. Returns (N, 6), body frame.
 
+    Several flights of the same length can go together: (N, flights, 13) gives (N, flights, 6).
+
         w_hat = K_I (rho - rho_hat),   d rho_hat/dt = M_b dv(x, u, w_hat, residual),   rho = M_b v
 
     Without `residual` this is the MO of the paper, with it the NeMO. `residual` is a function
-    r(x, u, w_ext) or an (N, 6) array. The old thesis networks take the external wrench as an input:
+    r(x, u, w_ext), an (N, 6) array, or a list of N functions, for a residual that also reads the
+    voltage of every sample. The old thesis networks take the external wrench as an input:
     they receive the current estimate w_hat, never the recorded wrench, which is not even an
     argument here.
 
@@ -34,14 +37,14 @@ def observe(
         raise ValueError("the gain must be between 0 and 1 / dt")
     states, inputs = np.asarray(states, dtype=float), np.asarray(inputs, dtype=float)
     inertia = np.concatenate([np.full(3, dynamics.mass), dynamics.inertia])
-    twist = np.concatenate([states[:, 3:6], states[:, 10:13]], 1)
+    twist = np.concatenate([states[..., 3:6], states[..., 10:13]], -1)
     momentum = inertia * twist
     predicted = momentum[0].copy()  # the estimate starts from zero
     estimates = np.empty_like(momentum)
     for k, x in enumerate(states):
         error = gain * (momentum[k] - predicted)
-        estimates[k] = np.concatenate([to_body(x[6:10], error[:3]), error[3:]])
+        estimates[k] = np.concatenate([to_body(x[..., 6:10], error[..., :3]), error[..., 3:]], -1)
         r = residual if residual is None or callable(residual) else residual[k]
         after = dynamics.step(x, inputs[k], estimates[k], r, dt)
-        predicted += inertia * (np.concatenate([after[3:6], after[10:13]]) - twist[k])
+        predicted += inertia * (np.concatenate([after[..., 3:6], after[..., 10:13]], -1) - twist[k])
     return estimates

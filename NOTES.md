@@ -117,6 +117,27 @@ RK4, 0.008 with Euler, against 0.002). Tests 0-3 include test 0, equal to a trai
 - **Review**: a separate reviewer recomputed the thesis table from the raw files; its findings and the tests added for
   them are in `PROGRESS.md` and `tests/test_hexarotor_review.py`.
 
+## Training: which changes matter
+
+The training of version 1 left the paper network where the physics model was: on MG-1, 2 s ahead, 64 to 76 cm of
+position error against 64. `results/training_recipe.md` goes from that training to the present one, one change at a
+time, with the paper network, three seeds and the validation flights only.
+
+- **Enough steps.** 20,000 without early stopping, alone: 1.7 to 2.3 cm. The old training stopped after 450 to 1200.
+- **Whitening of the inputs.** Alone, with the old 1200 steps: 2.8 to 2.9 cm. In flight three combinations of the six
+  thrusts vary about a hundred times less than the others, and without whitening the network learns them last.
+- **Both together** with a rate that decreases to nearly zero: below 0.01 cm. Without whitening 0.5 to 0.9 cm, with the
+  old constant rate 0.03 to 0.07 cm, with early stopping about the same as with the constant rate.
+- **No effect on the accuracy**: the batch, and the target (missing wrench of a sample, or state after one step). The
+  missing wrench needs no integration, so a step costs about a fifth: that is what makes 20,000 of them cheap.
+- **Fine-tuning over 25 and 50 steps** is kept only if the validation loss improves. On the battery it lowers that loss by
+  15 to 20% and hardly moves the error at 2 s; without noise it does nothing on the hexarotor.
+- **Sensor noise.** Single samples alone are the worst choice in all six cases. Followed by 25 and 50 steps they have the
+  lowest validation loss on MG-1 with every seed, and tie on the wrong parameters with a training that starts from 25 steps,
+  in half the time. So there is one recipe for both cases. The linear fit is about ten times better than any
+  network there: 1.3 cm at 2 s against 11 to 15.
+- **Longer?** On the battery 60,000 steps lower the validation loss by 4% at most and leave the error at 16 cm: 20,000 stay.
+
 ## Way of working
 
 - Derived from the author's earlier Python libraries: `src/<package>`, `tests/`, `docs/`, `examples/`,

@@ -84,6 +84,15 @@ observer, which has no future to predict, reads the current one.
 Presets: `perfect`, `M`, `G`, `MG-1`, `MG-2` set `errors` only, as in the plan. `D` is
 `effects {air_drag: 0.1, rotor_friction: 0.1}`; `MGD` is `D` plus the errors of `MG-1`.
 
+**Fixed experiments** (`knode_drone.setup.EXPERIMENTS`), the ones the page opens with, already trained:
+
+| Preset | Title | What is wrong |
+|---|---|---|
+| `wrong-parameters` | Wrong parameters | mass -15%, inertia +20%, tilt +10%, arm -5%, c_t -20%, c_f +20%: larger than in the paper |
+| `unknown-load` | Unknown load | payload 0.4 kg, air drag 0.1, rotor friction 0.05; exact parameters |
+| `quadrotor-battery` | Battery | quadratic thrust, saturation, battery, air drag 0.1 |
+| `MG-1` | As in the paper | the errors of the paper |
+
 ## 3. Exported model
 
 One JSON file per model, read by the page and by Python. Output is always the residual `r`.
@@ -96,8 +105,11 @@ One JSON file per model, read by the page and by Python. Output is always the re
            "layers": [{"W": [[]], "b": []}]}],
  "lag": null,
  "metrics": {"horizons": [0.1, 0.5, 1, 2],
-             "free": {"physics": {"linear": [], "angular": []}, "model": {"linear": [], "angular": []}},
-             "wrench": {}},
+             "free": {"physics": {"position": [], "linear": [], "angular": []}, "model": {}},
+             "wrench": {},
+             "observer": {"gain": 100,
+                          "free": {"physics": {"force": 3.9, "torque": 0.28}, "model": {}},
+                          "wrench": {}}},
  "data": {}, "seed": 0, "seconds": 12.3, "commit": "abc1234"}
 ```
 
@@ -107,7 +119,12 @@ One JSON file per model, read by the page and by Python. Output is always the re
   linear. `linear` may be null, `nets` may be empty.
 - `lag`: null, or `{"tau": s}`: the model filters `u` with a first-order lag before using it, in the
   physics and in the residual.
-- `metrics` are RMSE at the end of the horizon, linear [m/s] and angular [rad/s], on test flights.
+- `metrics` are RMSE on test flights, one block per use of the model. Predict: error at the end of the
+  horizon, position [m], linear [m/s] and angular [rad/s]. Estimate the wrench (`observer`): error of the
+  estimate, force [N] and torque [N m], first second left out; `physics` is the MO, `model` the NeMO. The gain
+  is 100/s, 10/s with sensor noise.
+- Networks are trained on uncorrelated inputs (PCA whitening). The change of coordinates is folded into the
+  first `W`: a reader of the file does not need to know.
 
 **Models shipped with the static page**: `web/models/<preset>.<model>.json`, for example
 `MG-1.linear.json`, `MG-1.linear+network.json`, `MG-1.paper.json`, `MG-1.thesis.json`, and
@@ -127,7 +144,8 @@ knode_drone.platforms: make_real(setup), make_model_dynamics(setup) -> f(x, u, w
                       fly_setup(setup, maneuver, seconds, seed, ...) -> Flight
 knode_drone.recorded: load_recorded(source, "train" | "free" | "wrench") -> list of flights
 knode_drone.thesis:   load_thesis_model() -> exported model dict (section 3)
-knode.residual:       predict(exported, z), rollout_error(...), fit_linear(...), fit_network(...)
+knode.residual:       predict(exported, z), rollout_error(...), observer_error(...), fit_linear(...),
+                      fit_network(..., stages=(Stage(horizon, iterations, batch, ...), ...))
 knode.runs:           train(setup, model, seed, data, on_progress, should_stop) -> exported dict,
                       cached in runs/<hash>/model.json
 ```
@@ -139,7 +157,9 @@ implementation. With motor lag the hexarotor thrust is updated once per sample a
 `T += (1 - exp(-dt / tau)) (u - T)`; JavaScript must do the same. The filter starts from the hover thrust (true for the drone, believed
 for the model). In one preset, `metrics` of every shipped model use the same test flights.
 
-`on_progress` receives `{"phase", "step", "steps", "loss", "physics_loss", "elapsed"}`.
+`on_progress` receives `{"phase", "step", "steps", "loss", "physics_loss", "elapsed"}`. While the networks
+train, `step` counts integration steps, so that `step / steps` is roughly the time spent. A `Stage` with horizon
+0 is the regression on the residual wrench of single samples.
 
 ## 5. Lab server
 
@@ -217,7 +237,8 @@ Momentum-based observer of the paper (section II-C and IV), in `knode_drone.obse
 
     w_hat = K_I (rho - rho_hat),   d rho_hat/dt = M_b * dv_model(x, u, w_hat, residual),   rho = M_b v
 
-`observe(dynamics, states, inputs, dt, gain, residual=None) -> (N, 6)`, body frame. Without a residual it is
+`observe(dynamics, states, inputs, dt, gain, residual=None) -> (N, 6)`, body frame; several flights of one
+length can go together, `(N, flights, 13)`. Without a residual it is
 the MO of the paper, with it the NeMO. It never sees the true wrench. Models are trained without
 external wrench. `fly_setup(..., wrench=profile)` applies a known push to the real drone, and
 `Flight` stores it as ground truth. Results report the RMSE of the estimate, force [N] and torque [N m],

@@ -1,14 +1,15 @@
-"""Train the hexarotor models of the lab, write the tables and the models of the static page.
+"""Train the models of the lab, write the tables and the models of the static page.
 
-    uv run python experiments/export_models.py                 # everything, 3 processes
+    uv run python experiments/export_models.py                 # everything, cached runs are reused
+    uv run python experiments/export_models.py --fixed-only    # only the experiments of the page
     uv run python experiments/export_models.py --linear-only   # the linear models of the page
     uv run python experiments/export_models.py --fresh         # ignore the cached runs
     uv run python experiments/export_models.py --platform quadrotor   # one platform only
+    uv run python experiments/export_models.py --tables        # write lab.md again from lab.json
 
 Writes results/lab.json, results/lab.md and web/models/<preset>.<model>.json. The page gets the
 first seed of every model trained without noise, and the thesis network for MG-1, scored on the
-same test flights as the others. The quadrotor with battery is one setup, the default of the page;
-running one platform keeps the results of the other.
+same test flights as the others. Runs that are not repeated keep their place in lab.json.
 """
 
 from __future__ import annotations
@@ -26,24 +27,17 @@ import numpy as np  # noqa: E402
 import torch  # noqa: E402
 
 from knode import runs  # noqa: E402
-from knode.residual import rollout_error  # noqa: E402
+from knode.residual import HORIZONS, rollout_error  # noqa: E402
 from knode_drone.platforms import make_model_dynamics  # noqa: E402
-from knode_drone.setup import PRESETS, Setup  # noqa: E402
+from knode_drone.setup import EXPERIMENTS, PRESETS  # noqa: E402
 from knode_drone.thesis import load_thesis_model  # noqa: E402
 
 ROOT = Path(__file__).parents[1]
-NAMES = ("M", "G", "MG-1", "MG-2", "D", "MGD")
-NOISY = ("MG-1", "MGD")
-SEEDS = (0, 1, 2)
+OUT = ROOT / "results"
 QUADROTOR = "quadrotor-battery"
-SETUPS = PRESETS | {
-    QUADROTOR: Setup(
-        "quadrotor",
-        effects={"air_drag": 0.1, "quadratic_thrust": 1, "saturation": 1, "battery": 1},
-    )
-}
-QUADROTOR_HEADER = "# Lab models of the quadrotor with battery"
-HORIZONS = (0.1, 0.5, 1, 2)
+NAMES = ("M", "G", "MG-1", "MG-2", "D", "MGD", "wrong-parameters", "unknown-load", QUADROTOR)
+SEEDS = (0, 1, 2)
+KINDS = ("linear", "linear+network", "paper")
 LABELS = {
     "physics": "Physics model",
     "linear": "Linear residual",
@@ -51,23 +45,31 @@ LABELS = {
     "paper": "Paper network",
     "thesis": "Thesis weights",
 }
+SPLITS = (("free", "free flight"), ("wrench", "with external wrench"))
+KEPT = ("model", "seed", "hash", "seconds", "commit", "metrics", "validation", "thrust_range")
 
 
-def jobs(linear_only: bool) -> list[tuple]:
-    """(preset, model, seed, noise)"""
+def platform_of(name: str) -> str:
+    return PRESETS[name].platform
+
+
+def jobs(names, linear_only: bool) -> list[tuple]:
+    """(preset, model, seed, noise). With sensor noise, only the experiments of the page."""
     found = []
-    for noise, names in ((0, NAMES), (1, NOISY)):
+    for noise in (0,) if linear_only else (0, 1):
         for name in names:
+            if noise and name not in EXPERIMENTS:
+                continue
             found.append((name, "linear", 0, noise))
             if not linear_only:
-                found += [(name, m, s, noise) for m in ("linear+network", "paper") for s in SEEDS]
-    return [j for j in found if not (linear_only and j[3])]
+                found += [(name, m, s, noise) for m in KINDS[1:] for s in SEEDS]
+    return found
 
 
 def run(job) -> dict:
     name, model, seed, noise, fresh = job
     torch.set_num_threads(1)
-    exported = runs.train(SETUPS[name], model, seed, {"noise": noise}, force=fresh)
+    exported = runs.train(PRESETS[name], model, seed, {"noise": noise}, force=fresh)
     return {"preset": name, "noise": noise, "exported": exported}
 
 
@@ -95,6 +97,72 @@ def thesis_model() -> dict:
     return model
 
 
+def train_all(todo: list[tuple], processes: int) -> list[dict]:
+    """Train everything, and give the records of lab.json."""
+    records = []
+    with mp.get_context("spawn").Pool(processes) as pool:
+        for i, r in enumerate(pool.imap_unordered(run, todo, chunksize=1)):
+            m = r["exported"]
+            print(
+                f"{i + 1}/{len(todo)} {r['preset']} {m['model']} seed {m['seed']} "
+                f"noise {r['noise']}: {m['seconds']} s",
+                flush=True,
+            )
+            records.append(
+                {"preset": r["preset"], "noise": r["noise"]} | {k: m.get(k) for k in KEPT}
+            )
+            if m["seed"] == 0 and not r["noise"]:
+                write_web_model(r["preset"], m)
+    return records
+
+
+def facts() -> dict:
+    """What the flights of the quadrotor and the pushes look like."""
+    flights = runs.generated_flights(PRESETS[QUADROTOR])
+    used = [f for split in flights.values() for f in split]
+
+    def span(name, part=slice(None)):
+        values = [getattr(f, name)[part] for f in used]
+        return [float(min(v.min() for v in values)), float(max(v.max() for v in values))]
+
+    return {
+        "setup": PRESETS[QUADROTOR].to_dict(),
+        "charge_at_takeoff": span("soc", slice(0, 1)),
+        "voltage": span("voltage"),
+        "command": span("command"),
+    }
+
+
+def strongest_push(name: str) -> float:
+    """Largest force applied in the test flights with a push [N]."""
+    flights = runs.generated_flights(PRESETS[name])["wrench"]
+    return float(max(np.linalg.norm(f.wrench[:, :3], axis=1).max() for f in flights))
+
+
+def measured_voltage(records: list[dict]) -> dict:
+    """The quadrotor hybrids again, reading the voltage along the horizon: not a forecast."""
+    setup = PRESETS[QUADROTOR]
+    flights, dynamics = runs.generated_flights(setup), make_model_dynamics(setup)
+    models = [
+        json.loads((ROOT / "runs" / r["hash"] / "model.json").read_text())
+        for r in records
+        if r["preset"] == QUADROTOR and r["model"] == "linear+network" and not r["noise"]
+    ]
+    return {
+        split: [rollout_error(dynamics, flights[split], m, measured_voltage=True) for m in models]
+        for split, _ in SPLITS
+    }
+
+
+# --- Tables, from lab.json only
+
+
+def number(value: float) -> str:
+    """Two significant digits, without exponent."""
+    text = np.format_float_positional(float(f"{value:.2g}"), trim="-")
+    return text if value >= 1e-4 else f"{value:.1g}"
+
+
 def cell(values) -> str:
     """Mean over the seeds, with the standard deviation when there are several."""
     mean = np.mean(values)
@@ -103,214 +171,266 @@ def cell(values) -> str:
     return f"{mean:.2g} ± {np.std(values):.1g}"
 
 
-def tables(results: list[dict], thesis: dict | None, ranges: dict) -> str:
+def spread(values, factor=1.0) -> str:
+    """Lowest and highest of the seeds."""
+    low, high = number(factor * min(values)), number(factor * max(values))
+    return low if low == high else f"{low} to {high}"
+
+
+def rows_of(report: dict, preset: str, noise: int, *path) -> dict:
+    """label: one value per seed, `path` being the place in the metrics before physics or model."""
+
+    def follow(metrics, who):
+        for part in path:
+            metrics = metrics[part]
+        return metrics[who]
+
+    found = [
+        r
+        for r in [*report["runs"], *report["quadrotor"]["runs"]]
+        if r["preset"] == preset and r["noise"] == noise
+    ]
+    if not found:
+        return {}
+    rows = {"physics": [follow(found[0]["metrics"], "physics")]}
+    for kind in KINDS:
+        of = sorted((r for r in found if r["model"] == kind), key=lambda r: r["seed"])
+        if of:
+            rows[kind] = [follow(r["metrics"], "model") for r in of]
+    if preset == "MG-1" and not noise and report.get("thesis"):
+        rows["thesis"] = [follow(report["thesis"], "model")]
+    return rows
+
+
+def fixed_experiments(report: dict) -> list[str]:
+    push = report["strongest_push"]
+    lines = [
+        "# The fixed experiments",
+        "",
+        "Generated by `experiments/export_models.py`, on test flights never used for training or",
+        "for any choice. Networks: lowest and highest of 3 seeds. The page shows seed 0. Wrong",
+        "parameters uses errors **larger than those of the paper**, chosen to make the effect",
+        "visible; `MG-1` are those of the paper. Everything is simulated.",
+    ]
+    where = [HORIZONS.index(h) for h in (0.5, 1.0, 2.0)]
+    for noise in (0, 1):
+        names = [n for n in EXPERIMENTS if rows_of(report, n, noise, "free")]
+        if not names:
+            continue
+        gain = 10 if noise else 100
+        title = ", with sensor noise" if noise else ""
+        lines += [
+            "",
+            f"## Use 1, predict{title}: position error in free flight [cm]",
+            "",
+            *(
+                ["Predictions start from the noisy state, and are compared with the true one.", ""]
+                if noise
+                else []
+            ),
+            "| Experiment | Model | 0.5 s | 1 s | 2 s |",
+            "|---|---|---|---|---|",
+        ]
+        for name in names:
+            for i, (kind, found) in enumerate(rows_of(report, name, noise, "free").items()):
+                cells = [spread([m["position"][k] for m in found], 100) for k in where]
+                first = f"**{EXPERIMENTS[name]}**" if not i else ""
+                lines.append(f"| {first} | {LABELS[kind]} | " + " | ".join(cells) + " |")
+        lines += [
+            "",
+            f"## Use 2, estimate the wrench{title}: error of the observer",
+            "",
+            f"Gain {gain}/s, first second of every flight left out. MO reads the physics model,",
+            "NeMO the learned one. Strongest push in these flights: "
+            + ", ".join(f"{push[n]:.1f} N ({EXPERIMENTS[n].lower()})" for n in names)
+            + ".",
+            "",
+            "| Experiment | Observer | Force, no push [N] | Force, with push [N] "
+            "| Torque, no push [N m] | Torque, with push [N m] |",
+            "|---|---|---|---|---|---|",
+        ]
+        for name in names:
+            free = rows_of(report, name, noise, "observer", "free")
+            pushed = rows_of(report, name, noise, "observer", "wrench")
+            for i, kind in enumerate(free):
+                cells = [
+                    spread([m[part] for m in rows[kind]])
+                    for part in ("force", "torque")
+                    for rows in (free, pushed)
+                ]
+                who = "MO" if kind == "physics" else f"NeMO, {LABELS[kind].lower()}"
+                first = f"**{EXPERIMENTS[name]}**" if not i else ""
+                lines.append(f"| {first} | {who} | " + " | ".join(cells) + " |")
+    return lines
+
+
+def twist_table(rows: dict) -> list[str]:
+    head = [f"{q} {h:g} s" for q in ("v", "w") for h in HORIZONS]
+    lines = ["| Model | " + " | ".join(head) + " |", "|---" * (len(head) + 1) + "|"]
+    for label, found in rows.items():
+        cells = [
+            cell([m[part][i] for m in found])
+            for part in ("linear", "angular")
+            for i in range(len(HORIZONS))
+        ]
+        lines.append(f"| {LABELS.get(label, label)} | " + " | ".join(cells) + " |")
+    return lines
+
+
+def hexarotor(report: dict) -> list[str]:
+    ranges = report["thrust_range"]
     lines = [
         "# Lab models of the hexarotor",
         "",
-        "Generated by `experiments/export_models.py`. RMSE of the twist at the end of the",
-        "horizon on test flights never used for training: `v` in m/s, `w` in rad/s. Networks:",
-        "mean ± standard deviation over 3 seeds. Predictions receive the recorded thrusts and",
-        "external wrench; the models are trained without external wrench. With sensor noise the",
-        "training data are noisy, predictions start from the noisy state and are compared with",
-        "the true one.",
+        "RMSE of the twist at the end of the horizon on test flights never used for training: `v`",
+        "in m/s, `w` in rad/s. Networks: mean ± standard deviation over 3 seeds. Predictions",
+        "receive the recorded thrusts and external wrench; the models are trained without external",
+        "wrench. With sensor noise the training data are noisy, predictions start from the noisy",
+        "state and are compared with the true one.",
         "",
         "Rotor thrusts of all generated flights [N] (limits 0 to 9.78): "
         + ", ".join(f"{k}: {a:.2f} to {b:.2f}" for k, (a, b) in ranges.items())
         + ".",
     ]
-    for noise, names in ((0, NAMES), (1, NOISY)):
-        for name in names:
-            of = [r["exported"] for r in results if r["preset"] == name and r["noise"] == noise]
-            if not of:
-                continue
-            for split, title in (("free", "free flight"), ("wrench", "with external wrench")):
-                lines += ["", f"## {name}{', sensor noise' if noise else ''}: {title}", ""]
-                head = [f"{q} {h} s" for q in ("v", "w") for h in HORIZONS]
-                lines.append("| Model | " + " | ".join(head) + " |")
-                lines.append("|---" * (len(head) + 1) + "|")
-                rows = {"physics": [of[0]["metrics"][split]["physics"]]}
-                for kind in ("linear", "linear+network", "paper"):
-                    found = [m["metrics"][split]["model"] for m in of if m["model"] == kind]
-                    if found:
-                        rows[kind] = found
-                if thesis and name == "MG-1" and not noise:
-                    rows["thesis"] = [thesis["metrics"][split]["model"]]
-                for kind, found in rows.items():
-                    cells = [
-                        cell([m[part][i] for m in found])
-                        for part in ("linear", "angular")
-                        for i in range(len(HORIZONS))
-                    ]
-                    lines.append(f"| {LABELS[kind]} | " + " | ".join(cells) + " |")
-    lines += [
+    for noise in (0, 1):
+        for name in NAMES:
+            for split, title in SPLITS:
+                rows = rows_of(report, name, noise, split) if name != QUADROTOR else None
+                if rows:
+                    noisy = ", sensor noise" if noise else ""
+                    lines += ["", f"## {name}{noisy}: {title}", "", *twist_table(rows)]
+    return lines
+
+
+def quadrotor(report: dict) -> list[str]:
+    known = report["quadrotor"]
+    charge, voltage, command = (known[k] for k in ("charge_at_takeoff", "voltage", "command"))
+    low, high = runs.CHARGES
+    lines = [
+        "# Lab models of the quadrotor with battery",
         "",
-        "## Training time",
+        "The real drone has a quadratic thrust curve, command limits, air drag (0.1) and a",
+        "battery; the physics model has a thrust linear in the command and none of the rest. Same",
+        "error measure and protocol as above. Flights take off at a charge drawn from "
+        f"{low:.0%} to {high:.0%}",
+        f"(drawn: {charge[0]:.0%} to {charge[1]:.0%}), so a model of this setup is stored as "
+        "`battery: 1` whatever the charge.",
+        f"Voltage in the flights: {voltage[0]:.2f} to {voltage[1]:.2f} V; commands: "
+        f"{command[0]:.2f} to {command[1]:.2f}.",
+        "Every model reads the voltage measured where its prediction starts and holds it. The",
+        "last row is **not a forecast**: it gets the voltage measured along the whole horizon.",
+    ]
+    for noise in (0, 1):
+        for split, title in SPLITS:
+            rows = rows_of(report, QUADROTOR, noise, split)
+            if not rows:
+                continue
+            if not noise and known.get("measured_voltage"):
+                label = "Linear + network, voltage measured along the horizon"
+                rows[label] = known["measured_voltage"][split]
+            noisy = ", sensor noise" if noise else ""
+            lines += ["", f"## Quadrotor{noisy}: {title}", "", *twist_table(rows)]
+    return lines
+
+
+def training_time(report: dict) -> list[str]:
+    lines = [
+        "# Training time",
         "",
         "Seconds of one `knode.runs.train` with the flights already generated, test scoring",
-        "included, measured while up to 3 trainings shared the machine.",
+        f"included, measured while up to {report['processes']} trainings shared the machine.",
         "",
         "| Model | median | max |",
         "|---|---|---|",
     ]
-    for kind in ("linear", "linear+network", "paper"):
-        seconds = [r["exported"]["seconds"] for r in results if r["exported"]["model"] == kind]
-        if seconds:
-            lines.append(f"| {LABELS[kind]} | {np.median(seconds):.1f} | {max(seconds):.1f} |")
-    return "\n".join(lines) + "\n"
+    every = [*report["runs"], *report["quadrotor"]["runs"]]
+    for kind in KINDS:
+        seconds = [r["seconds"] for r in every if r["model"] == kind]
+        lines.append(f"| {LABELS[kind]} | {np.median(seconds):.1f} | {max(seconds):.1f} |")
+    return lines
 
 
-def quadrotor_report(results: list[dict]) -> tuple[dict, str]:
-    """The quadrotor part of lab.json and lab.md. Adds the row with the measured voltage."""
-    setup = SETUPS[QUADROTOR]
-    flights = runs.generated_flights(setup)
-    dynamics = make_model_dynamics(setup)
-    of = [r["exported"] for r in results]
-    measured = {
-        split: [
-            rollout_error(dynamics, flights[split], m, measured_voltage=True)
-            for m in of
-            if m["model"] == "linear+network"
-        ]
-        for split in ("free", "wrench")
-    }
-    used = [f for split in flights.values() for f in split]
-    facts = {
-        "setup": setup.to_dict(),
-        "charge_at_takeoff": [
-            float(min(f.soc[0] for f in used)),
-            float(max(f.soc[0] for f in used)),
-        ],
-        "voltage": [float(min(f.voltage.min() for f in used)),
-                    float(max(f.voltage.max() for f in used))],
-        "command": [float(min(f.command.min() for f in used)),
-                    float(max(f.command.max() for f in used))],
-    }  # fmt: skip
-    lines = [
-        QUADROTOR_HEADER,
-        "",
-        "Generated by `experiments/export_models.py --platform quadrotor`. The real drone has a",
-        "quadratic thrust curve, command limits, air drag (0.1) and a battery; the physics model",
-        "has a thrust linear in the command and none of the rest. Same error measure and protocol",
-        "as above. Networks: mean ± standard deviation over 3 seeds. Flights take off at a charge",
-        f"drawn from {runs.CHARGES[0]:.0%} to {runs.CHARGES[1]:.0%} (drawn: "
-        f"{facts['charge_at_takeoff'][0]:.0%} to {facts['charge_at_takeoff'][1]:.0%}), so a model "
-        "of this setup is",
-        "stored as `battery: 1` whatever the charge. Voltage in the flights: "
-        f"{facts['voltage'][0]:.2f} to {facts['voltage'][1]:.2f} V; commands: "
-        f"{facts['command'][0]:.2f} to {facts['command'][1]:.2f}.",
-        "Every model reads the voltage measured where its prediction starts and holds it. The",
-        "last row is **not a forecast**: it gets the voltage measured along the whole horizon.",
-    ]
-    for split, title in (("free", "free flight"), ("wrench", "with external wrench")):
-        lines += ["", f"## Quadrotor: {title}", ""]
-        head = [f"{q} {h} s" for q in ("v", "w") for h in HORIZONS]
-        lines.append("| Model | " + " | ".join(head) + " |")
-        lines.append("|---" * (len(head) + 1) + "|")
-        rows = {"Physics model": [of[0]["metrics"][split]["physics"]]}
-        for kind in ("linear", "linear+network", "paper"):
-            rows[LABELS[kind]] = [m["metrics"][split]["model"] for m in of if m["model"] == kind]
-        rows["Linear + network, voltage measured along the horizon"] = measured[split]
-        for label, found in rows.items():
-            cells = [
-                cell([m[part][i] for m in found])
-                for part in ("linear", "angular")
-                for i in range(len(HORIZONS))
-            ]
-            lines.append(f"| {label} | " + " | ".join(cells) + " |")
-    keys = ("model", "seed", "hash", "seconds", "commit", "metrics", "validation", "thrust_range")
-    report = facts | {
-        "runs": [{k: m.get(k) for k in keys} for m in of],
-        "measured_voltage": measured,
-    }
-    return report, "\n".join(lines) + "\n"
+def write_tables(report: dict) -> None:
+    parts = [part(report) for part in (fixed_experiments, hexarotor, quadrotor, training_time)]
+    (OUT / "lab.md").write_text("\n\n".join("\n".join(p) for p in parts) + "\n")
 
 
-def save(hexarotor: tuple | None, quadrotor: tuple | None) -> None:
-    """Write lab.json and lab.md, keeping the part of a platform that was not run."""
-    out = ROOT / "results"
-    out.mkdir(exist_ok=True)
-    report, text = {}, ""
-    if (out / "lab.json").exists():
-        report = json.loads((out / "lab.json").read_text())
-        text = (out / "lab.md").read_text()
-    first, header, second = text.partition(QUADROTOR_HEADER)
-    second = header + second
-    if hexarotor:
-        report = hexarotor[0] | {k: v for k, v in report.items() if k == "quadrotor"}
-        first = hexarotor[1]
-    if quadrotor:
-        report["quadrotor"], second = quadrotor
-    (out / "lab.json").write_text(json.dumps(report, indent=1) + "\n")
-    (out / "lab.md").write_text("\n\n".join(p.rstrip("\n") for p in (first, second) if p) + "\n")
+def merge(old: list[dict], new: list[dict]) -> list[dict]:
+    """The new runs take the place of the old ones of the same preset, model, seed and noise."""
 
+    def identity(r):
+        return r["preset"], r["noise"], r["model"], r["seed"]
 
-def train_all(todo: list[tuple], processes: int) -> list[dict]:
-    results = []
-    with mp.get_context("spawn").Pool(processes) as pool:
-        for i, r in enumerate(pool.imap(run, todo, chunksize=1)):
-            m = r["exported"]
-            print(
-                f"{i + 1}/{len(todo)} {r['preset']} {m['model']} seed {m['seed']} "
-                f"noise {r['noise']}: {m['seconds']} s",
-                flush=True,
-            )
-            results.append(r)
-            if m["seed"] == 0 and not r["noise"]:
-                write_web_model(r["preset"], m)
-    return results
-
-
-def main_quadrotor(args) -> tuple | None:
-    runs.generated_flights(SETUPS[QUADROTOR])
-    todo = [(QUADROTOR, "linear", 0, 0, args.fresh)]
-    if not args.linear_only:
-        todo += [
-            (QUADROTOR, m, s, 0, args.fresh) for m in ("linear+network", "paper") for s in SEEDS
-        ]
-    results = train_all(todo, args.processes)
-    return None if args.linear_only else quadrotor_report(results)
-
-
-def main_hexarotor(args) -> tuple | None:
-    began = time.perf_counter()
-    ranges = {}
-    for label, name in (("parameter errors", "perfect"), ("drag and friction", "D")):
-        ranges[label] = runs.thrust_range(runs.generated_flights(PRESETS[name]))
-    print(f"flights ready after {time.perf_counter() - began:.0f} s, thrusts {ranges}", flush=True)
-
-    results = train_all([(*j, args.fresh) for j in jobs(args.linear_only)], args.processes)
-    thesis = thesis_model()
-    write_web_model("MG-1", thesis)
-    if args.linear_only:
-        return None
-
-    keys = ("model", "seed", "hash", "seconds", "commit", "metrics", "validation", "thrust_range")
-    report = {
-        "thrust_range": ranges,
-        "thesis": thesis["metrics"],
-        "runs": [
-            {"preset": r["preset"], "noise": r["noise"]} | {k: r["exported"].get(k) for k in keys}
-            for r in results
-        ],
-    }
-    return report, tables(results, thesis, ranges)
+    found = {identity(r): r for r in [*old, *new]}
+    order = {name: i for i, name in enumerate(NAMES)}
+    return sorted(
+        found.values(),
+        key=lambda r: (r["noise"], order[r["preset"]], KINDS.index(r["model"]), r["seed"]),
+    )
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--linear-only", action="store_true")
+    parser.add_argument("--fixed-only", action="store_true", help="the experiments of the page")
     parser.add_argument("--fresh", action="store_true", help="ignore the cached runs")
-    parser.add_argument("--processes", type=int, default=3)
+    parser.add_argument("--tables", action="store_true", help="only write lab.md from lab.json")
+    parser.add_argument("--processes", type=int, default=6)
     parser.add_argument("--platform", choices=("hexarotor", "quadrotor", "all"), default="all")
     args = parser.parse_args()
     torch.set_num_threads(1)
+    path = OUT / "lab.json"
+    report = json.loads(path.read_text()) if path.exists() else {}
+    if args.tables:
+        return write_tables(report)
 
     began = time.perf_counter()
-    hexarotor = main_hexarotor(args) if args.platform != "quadrotor" else None
-    quadrotor = main_quadrotor(args) if args.platform != "hexarotor" else None
+    names = [
+        n
+        for n in NAMES
+        if args.platform in ("all", platform_of(n)) and (n in EXPERIMENTS or not args.fixed_only)
+    ]
+    for name in names:  # the flights first, or every process would fly them
+        runs.generated_flights(PRESETS[name])
+    print(f"flights ready after {time.perf_counter() - began:.0f} s", flush=True)
+    todo = [(*j, args.fresh) for j in jobs(names, args.linear_only)]
+    records = train_all(todo, args.processes)
+    if "MG-1" in names:
+        thesis = thesis_model()
+        write_web_model("MG-1", thesis)
+        report["thesis"] = thesis["metrics"]
     if args.linear_only:
         return
-    save(hexarotor, quadrotor)
+
+    version = max(runs.CACHE_VERSION.values())
+    if report.get("version") != version:  # numbers of another training do not mix with these
+        report = {"thesis": report.get("thesis")}
+    report |= {
+        "version": version,
+        "processes": args.processes,
+        "thrust_range": {
+            label: runs.thrust_range(runs.generated_flights(PRESETS[name]))
+            for label, name in (
+                ("parameter errors", "perfect"),
+                ("drag and friction", "D"),
+                ("payload, drag and friction", "unknown-load"),
+            )
+        },
+        "strongest_push": {name: strongest_push(name) for name in EXPERIMENTS},
+    }
+    of = {
+        platform: [r for r in records if platform_of(r["preset"]) == platform]
+        for platform in ("hexarotor", "quadrotor")
+    }
+    report["runs"] = merge(report.get("runs", []), of["hexarotor"])
+    kept = report.get("quadrotor", {})
+    kept["runs"] = merge(kept.get("runs", []), of["quadrotor"])
+    if of["quadrotor"]:
+        kept |= facts() | {"measured_voltage": measured_voltage(kept["runs"])}
+    report["quadrotor"] = kept
+    path.write_text(json.dumps(report, indent=1) + "\n")
+    if report["runs"] and kept["runs"]:
+        write_tables(report)
     print(f"done after {time.perf_counter() - began:.0f} s", flush=True)
 
 

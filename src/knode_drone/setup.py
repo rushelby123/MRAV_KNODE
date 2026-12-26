@@ -129,4 +129,21 @@ PRESETS = {
     "MG-2": Setup(errors=_M | _G2),
     "D": Setup(effects=_D),
     "MGD": Setup(errors=_M | _G1, effects=_D),
+    # Errors LARGER than those of the paper, chosen to make the effect visible on screen.
+    "wrong-parameters": Setup(
+        errors={"mass": -0.15, "inertia": 0.2, "tilt": 0.1, "arm": -0.05, "c_t": -0.2, "c_f": 0.2}
+    ),
+    # Exact parameters, but physics that the model does not have.
+    "unknown-load": Setup(effects={"payload": 0.4, "air_drag": 0.1, "rotor_friction": 0.05}),
+    "quadrotor-battery": Setup(
+        "quadrotor",
+        effects={"air_drag": 0.1, "quadratic_thrust": 1, "saturation": 1, "battery": 1},
+    ),
+}
+# The fixed experiments of the page, in its order: title and what it shows.
+EXPERIMENTS = {
+    "wrong-parameters": "Wrong parameters",
+    "unknown-load": "Unknown load",
+    "quadrotor-battery": "Battery",
+    "MG-1": "As in the paper",
 }

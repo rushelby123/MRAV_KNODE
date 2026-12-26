@@ -24,10 +24,11 @@ def like(array, x):
 
 
 def cross(a, b):
+    if isinstance(a, torch.Tensor):
+        return torch.linalg.cross(a, b)  # one node for autograd instead of sixteen
     ax, ay, az = a[..., 0], a[..., 1], a[..., 2]
     bx, by, bz = b[..., 0], b[..., 1], b[..., 2]
-    parts = [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx]
-    return _backend(parts[0]).stack(parts, -1)
+    return np.stack([ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx], -1)
 
 
 def to_world(q, v):

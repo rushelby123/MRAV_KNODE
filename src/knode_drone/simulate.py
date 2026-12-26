@@ -36,14 +36,17 @@ class Flight:
     voltage: np.ndarray
     soc: np.ndarray
     thrust: np.ndarray  # true thrust per motor: for plots only, never for training
+    # True external wrench, body frame: ground truth for the observers, never given to a model.
+    wrench: np.ndarray | None = None
 
     def save(self, path) -> None:
-        np.savez_compressed(path, **{f.name: getattr(self, f.name) for f in fields(self)})
+        arrays = {f.name: getattr(self, f.name) for f in fields(self)}
+        np.savez_compressed(path, **{k: v for k, v in arrays.items() if v is not None})
 
     @classmethod
     def load(cls, path) -> Flight:
         with np.load(path) as data:
-            return cls(**{f.name: data[f.name] for f in fields(cls)})
+            return cls(**{f.name: data[f.name] for f in fields(cls) if f.name in data})
 
 
 class Simulator:
@@ -53,8 +56,9 @@ class Simulator:
         self.model = model
         p: DroneParams = model.params
         self.params = p
+        mass = p.mass + getattr(model, "payload", 0.0)
         self._mj = mujoco.MjModel.from_xml_string(
-            _XML.format(dt=p.dt / p.substeps, g=p.gravity, m=p.mass, jx=p.jx, jy=p.jy, jz=p.jz)
+            _XML.format(dt=p.dt / p.substeps, g=p.gravity, m=mass, jx=p.jx, jy=p.jy, jz=p.jz)
         )
         self._data = mujoco.MjData(self._mj)
 

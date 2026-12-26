@@ -179,9 +179,9 @@ def test_no_test_flight_reaches_training(tmp_path, monkeypatch):
     seen = []
     linear, network = runs.fit_linear, runs.fit_network
 
-    def spy_linear(dynamics, flights):
+    def spy_linear(dynamics, flights, *args):
         seen.extend(flights)
-        return linear(dynamics, flights)
+        return linear(dynamics, flights, *args)
 
     def spy_network(dynamics, train, validation, *args, **kwargs):
         seen.extend([*train, *validation])

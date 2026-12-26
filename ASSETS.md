@@ -9,7 +9,20 @@ quadrotor is a generic X layout. Fonts are the viewer's system fonts.
 | --- | --- | --- | --- | --- |
 | three.js, with the `Line2` and `BufferGeometryUtils` addons | 0.170.0 | bundled in `web/scene/dist/scene.js` | MIT | https://github.com/mrdoob/three.js |
 | esbuild | 0.28.2 | build tool only, not distributed | MIT | https://github.com/evanw/esbuild |
-| playwright-core | not pinned | checks only, not distributed | Apache-2.0 | https://github.com/microsoft/playwright |
+| playwright-core | not pinned | checks and video frames, not distributed | Apache-2.0 | https://github.com/microsoft/playwright |
+| FFmpeg | system package | encodes `lab.gif` and `lab.mp4`, not distributed | LGPL/GPL | https://ffmpeg.org |
+| Google Chrome | system browser | draws the frames and screenshots, not distributed | proprietary | https://www.google.com/chrome |
+
+## Images and video in `docs/images/`
+
+All are made by the project code from simulated data. Nothing is filmed or downloaded.
+
+| File | Made by | Data |
+| --- | --- | --- |
+| `lab.gif`, `lab.mp4` | `node web/scene/record.mjs` | runs written by `web/scene/runs.py`: hexarotor, preset MG-1, no sensor noise, learned model `web/models/MG-1.linear+network.json` |
+| `scene-*.jpg` | `node web/scene/check.mjs --shots` | `tests/data/trajectory_wrench.json` (thesis network) |
+
+The text in the images uses the fonts of the machine that draws them; no font file is shipped.
 
 ## three.js licence
 

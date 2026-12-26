@@ -9,14 +9,17 @@ const DEFAULT_ROTORS = { hexarotor: 6, quadrotor: 4 };
 
 function create(container, options = {}) {
   // wrenchScale: newtons per metre of arrow. ghostsWithWrench: see setGhostsWithWrench.
-  const opts = { platform: "hexarotor", view: "overlay", simple: false, wrenchScale: 5, ghostsWithWrench: false, ...options };
+  const opts = { platform: "hexarotor", view: "overlay", simple: false, wrenchScale: 5, ghostsWithWrench: false, gapPanel: true, wrenchPanel: true, cameraZoom: 1, cameraSway: true, cameraLookBelow: undefined, ...options };
   const drones = new Map();
   const wrenches = new Map();
   const camera = new Camera();
+  camera.sway = !!opts.cameraSway;
+  if (opts.cameraLookBelow !== undefined) camera.lookBelow = opts.cameraLookBelow;
   const meter = new GapMeter();
   let webgl = null;
   let size = { width: 1, height: 1, dpr: 1 };
   let lastTime = null;
+  let framing = null;
   let disposed = false;
 
   if (getComputedStyle(container).position === "static") container.style.position = "relative";
@@ -70,6 +73,16 @@ function create(container, options = {}) {
       opts.ghostsWithWrench = !!show;
     },
 
+    // The box "Distance from the real drone" and the box with the wrench values. Both are on by
+    // default; a page that shows its own numbers can hide them.
+    setGapPanel(show) {
+      opts.gapPanel = !!show;
+    },
+
+    setWrenchPanel(show) {
+      opts.wrenchPanel = !!show;
+    },
+
     setView(view) {
       opts.view = view === "side" ? "side" : "overlay";
       meter.reset();
@@ -115,7 +128,7 @@ function create(container, options = {}) {
           d.angles[i] = ((d.angles[i] || 0) + (i % 2 ? -1 : 1) * speed * dt) % (2 * Math.PI);
         });
       }
-      camera.zoom = opts.platform === "quadrotor" ? 0.55 : 1;
+      camera.zoom = (opts.platform === "quadrotor" ? 0.65 : 1) * opts.cameraZoom;
       if (real) camera.follow(real.state.pos, dt, jump);
 
       const panels = panelsFor(opts.view, shown, real, size);
@@ -126,7 +139,12 @@ function create(container, options = {}) {
 
       if (webgl) webgl.render(panels, camera, time);
       else drawSimple(flat.getContext("2d"), panels, size, opts.platform);
-      drawOverlay(overlay.getContext("2d"), { panels, real, drones, wrenches, meter, size, dt, scale: opts.wrenchScale });
+      drawOverlay(overlay.getContext("2d"), { panels, real, drones, wrenches, meter, size, dt, scale: opts.wrenchScale, gapBox: opts.gapPanel, wrenchBox: opts.wrenchPanel });
+
+      // Where the real drone is on screen, as a fraction of its panel (for the checks).
+      const panel = real && panels.find((p) => p.drones.includes(real));
+      const at = panel && panel.project(real.state.pos);
+      framing = at ? { x: (at.x - panel.x) / panel.w, y: (at.y - panel.y) / panel.h } : null;
     },
 
     dispose() {
@@ -139,7 +157,7 @@ function create(container, options = {}) {
 
     // Extra, not in the contract: what the renderer is doing, for the checks and the page.
     info() {
-      return webgl ? webgl.info() : { mode: "simple" };
+      return { ...(webgl ? webgl.info() : { mode: "simple" }), real: framing };
     },
   };
 

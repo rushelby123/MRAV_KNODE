@@ -1,6 +1,9 @@
-// Checks demo.html in real Chrome from file://: errors, network, frame rate and renderer, and the
-// screenshots. `node check.mjs [--shots]`. PLAYWRIGHT points to a playwright-core install.
-import { mkdirSync } from "node:fs";
+// Checks demo.html in real Chrome from file://: errors, network, the switches, the camera, frame
+// rate and renderer, and the screenshots. `node check.mjs [--shots]`. PLAYWRIGHT points to a
+// playwright-core install, PYTHON to the interpreter of the project (default ../../.venv).
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
@@ -70,11 +73,81 @@ async function exercise(browser, webgl) {
   await page.close();
 }
 
+// setGapPanel: the box appears and disappears. It is drawn bottom left on the overlay canvas.
+async function gapOption(browser) {
+  const page = await open(browser, "?t=0.482", { width: 800, height: 600 });
+  await fill(page);
+  const alpha = await page.evaluate(() => {
+    const { scene, show } = window.demo;
+    const canvas = document.querySelectorAll("#stage canvas")[1];
+    // The panel is translucent white: count its pixels in the bottom left corner.
+    const count = () => {
+      const h = 60 * (canvas.height / canvas.clientHeight);
+      const d = canvas.getContext("2d").getImageData(0, canvas.height - h, canvas.width / 3, h).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i] > 230 && d[i + 1] > 230 && d[i + 3] > 200) n++;
+      return n / (d.length / 4);
+    };
+    return [true, false, true].map((on) => {
+      scene.setGapPanel(on);
+      show(0.482);
+      return count();
+    });
+  });
+  const ok = alpha[0] > 0.5 && alpha[1] < 0.05 && alpha[2] > 0.5 && !page.problems.length;
+  console.log(`setGapPanel: ${ok ? "ok" : "FAILED"} (white share ${alpha.map((a) => a.toFixed(2)).join(" ")})`);
+  if (!ok) failures++;
+  await page.close();
+}
+
+// The camera keeps the real drone in the central part of the frame over an aggressive run, on a
+// desktop and on a phone, at 60 frames per second of simulated time. The position on screen must
+// also change smoothly: no jumps from one frame to the next.
+async function framing(browser) {
+  const temp = mkdtempSync(`${tmpdir()}/lab-`);
+  const file = `${temp}/aggressive.json`;
+  execFileSync(process.env.PYTHON || here("../../.venv/bin/python"), [here("runs.py"), "aggressive", file]);
+  const data = JSON.parse(readFileSync(file, "utf8"));
+  rmSync(temp, { recursive: true });
+  for (const [name, viewport] of [["desktop", { width: 1280, height: 720 }], ["phone", { width: 390, height: 740 }]]) {
+    const page = await open(browser, "?t=0&quality=2", viewport);
+    await fill(page);
+    const r = await page.evaluate((data) => {
+      const { scene } = window.demo;
+      const frames = data.drones.real.frames;
+      const box = { x: [1, 0], y: [1, 0] };
+      let step = 0;
+      let last = null;
+      for (let k = 0; k * (1 / 60) <= frames.at(-1)[0]; k++) {
+        const f = frames[Math.round(k / 60 / data.dt)] || frames.at(-1);
+        scene.setState("real", { pos: f.slice(1, 4), quat: f.slice(4, 8), rotors: f.slice(8) });
+        scene.render(100 + k / 60);
+        const at = scene.info().real;
+        for (const axis of ["x", "y"]) box[axis] = [Math.min(box[axis][0], at[axis]), Math.max(box[axis][1], at[axis])];
+        if (last) step = Math.max(step, Math.hypot(at.x - last.x, at.y - last.y));
+        last = at;
+      }
+      return { box, step };
+    }, data);
+    const ok = r.box.x[0] > 0.35 && r.box.x[1] < 0.65 && r.box.y[0] > 0.2 && r.box.y[1] < 0.55 && r.step < 0.01;
+    const range = (v) => v.map((x) => x.toFixed(2)).join("..");
+    console.log(`camera, aggressive run, ${name}: ${ok ? "ok" : "FAILED"}, x ${range(r.box.x)}, y ${range(r.box.y)}, largest step ${(100 * r.step).toFixed(2)}% of the frame`);
+    if (!ok || page.problems.length) failures++;
+    await page.close();
+  }
+}
+
 async function run() {
   for (const webgl of [true, false]) {
     const args = webgl ? ["--use-angle=gl-egl", "--ignore-gpu-blocklist"] : ["--disable-webgl", "--disable-webgl2"];
     const browser = await chromium.launch({ executablePath, args });
     await exercise(browser, webgl);
+    await browser.close();
+  }
+  {
+    const browser = await chromium.launch({ executablePath, args: ["--use-angle=gl-egl", "--ignore-gpu-blocklist"] });
+    await gapOption(browser);
+    await framing(browser);
     await browser.close();
   }
   // Automatic step-down on a slow renderer (SwiftShader, software): it must end up fast enough.
@@ -129,10 +202,10 @@ async function run() {
     ["scene-overlay", "?t=0.482&quality=0", desktop],
     ["scene-side", "?t=0.482&quality=0&view=side", desktop],
     ["scene-phone", "?t=0.482&quality=0", phone],
-    ["scene-wrench", "?t=2.9&quality=0&wrench", desktop],
-    ["wrench-ghosts", "?t=2.9&quality=0&wrench&ghosts", desktop],
-    ["wrench-phone", "?t=2.9&quality=0&wrench", phone],
-    ["wrench-simple", "?t=2.9&wrench&simple", desktop],
+    ["scene-wrench", "?t=5.2&quality=0&wrench", desktop],
+    ["wrench-ghosts", "?t=5.2&quality=0&wrench&ghosts", desktop],
+    ["wrench-phone", "?t=5.2&quality=0&wrench", phone],
+    ["wrench-simple", "?t=5.2&wrench&simple", desktop],
     ["side-phone", "?t=0.482&quality=0&view=side", phone],
     ["quadrotor", "?t=0.482&quality=0", desktop],
   ]) {

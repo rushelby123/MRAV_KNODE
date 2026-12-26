@@ -107,9 +107,14 @@ export function drawSimple(ctx, panels, size, platform) {
       // Ground mark below the drone, so that its height can be read.
       const [x, y] = drone.state.pos;
       if (!drone.ghost) {
-        path(ctx, panel.project, circle([x, y, 0], [1, 0, 0], [0, 1, 0], 0.3), true);
-        ctx.fillStyle = "rgba(0,0,0,0.2)";
+        path(ctx, panel.project, circle([x, y, 0], [1, 0, 0], [0, 1, 0], 0.4), true);
+        ctx.fillStyle = "rgba(0,0,0,0.25)";
         ctx.fill();
+        stroke(ctx, drone.color, 2);
+        ctx.setLineDash([5, 4]);
+        path(ctx, panel.project, [[x, y, 0], drone.state.pos]);
+        stroke(ctx, "#4a5158", 1.2);
+        ctx.setLineDash([]);
       }
       if (drone.trail.length > 1) {
         path(ctx, panel.project, drone.trail);

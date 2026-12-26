@@ -1,0 +1,247 @@
+import json
+
+import numpy as np
+import pytest
+import torch
+
+from knode import runs
+from knode.residual import (
+    INPUTS,
+    features,
+    fit_linear,
+    fit_network,
+    predict,
+    residual_function,
+    rollout_error,
+)
+from knode_drone.hexarotor import HexaParams
+from knode_drone.platforms import make_model_dynamics
+from knode_drone.rotations import quat_to_matrix
+from knode_drone.setup import PRESETS
+from knode_drone.simulate import Flight
+
+SMALL = runs.Config(
+    seconds=3.0,
+    train_random=3,
+    validation_random=1,
+    test_random=1,
+    wrench_random=1,
+    named=False,
+    stages=((1, 40, 64), (25, 4, 16)),
+    check_every=10,
+)
+DYNAMICS = make_model_dynamics(PRESETS["MG-1"])
+
+
+def known_residual():
+    """A linear residual of realistic size on every input the models read."""
+    rng = np.random.default_rng(0)
+    a = rng.normal(size=(6, len(INPUTS))) * np.repeat([0.05, 0.5, 0.2], [6, 3, 3])
+    a[3:] *= 0.1
+    return a, rng.normal(size=6) * np.repeat([0.5, 0.05], 3)
+
+
+def synthetic_flights(count, seed, steps=250):
+    """The physics model plus the known residual, with random thrusts, velocities and rates."""
+    rng = np.random.default_rng(seed)
+    a, b = known_residual()
+    residual = residual_function(
+        {"inputs": INPUTS, "linear": {"A": a.tolist(), "b": b.tolist()}, "nets": []}
+    )
+    flights = []
+    for _ in range(count):
+        x = np.zeros(13)
+        x[3:6], x[10:13] = rng.uniform(-1, 1, 3), rng.uniform(-1, 1, 3)
+        q = np.array([1.0, *rng.uniform(-0.2, 0.2, 3)])
+        x[6:10] = q / np.linalg.norm(q)
+        u = HexaParams().hover_thrust + rng.uniform(-0.3, 0.3, (steps, 6))
+        u = u + rng.uniform(-0.05, 0.05, (steps // 25, 6)).repeat(25, 0)
+        states = [x]
+        for k in range(steps - 1):
+            states.append(DYNAMICS.step(states[-1], u[k], None, residual))
+        zero = np.zeros(steps)
+        flights.append(
+            Flight(zero, np.array(states), u, zero, zero, u, np.zeros((steps, 6))),
+        )
+    return flights
+
+
+@pytest.fixture(scope="module")
+def synthetic():
+    return synthetic_flights(6, 1), synthetic_flights(2, 2)
+
+
+def test_synthetic_attitude_is_not_trivial(synthetic):
+    assert abs(quat_to_matrix(synthetic[0][0].state[-1, 6:10])[2, 0]) > 0.01
+
+
+def test_linear_fit_recovers_a_known_residual(synthetic):
+    a, b = known_residual()
+    fit = fit_linear(DYNAMICS, synthetic[0])
+    assert np.abs(np.array(fit["A"]) - a).max() < 2e-3
+    assert np.abs(np.array(fit["b"]) - b).max() < 1e-2
+
+
+def test_hybrid_is_never_worse_than_its_linear_start(synthetic):
+    """A learning rate far too high only makes things worse: the linear start must survive."""
+    train, validation = synthetic
+    linear = fit_linear(DYNAMICS, train)
+    nets, info = fit_network(
+        DYNAMICS, train, validation, linear, stages=((1, 30, 64), (25, 5, 16)), lr=0.3,
+        check_every=10,
+    )  # fmt: skip
+    assert info["iterations"] == 35
+    assert info["best"] == info["start"]
+    z = features(INPUTS, validation[0].state, validation[0].command)
+    hybrid = predict({"linear": linear, "nets": nets}, z)
+    assert np.array_equal(hybrid, predict({"linear": linear, "nets": []}, z))
+
+
+def test_early_stopping(synthetic):
+    train, validation = synthetic
+    linear = fit_linear(DYNAMICS, train)
+    seen = []
+    _, info = fit_network(
+        DYNAMICS, train, validation, linear, stages=((1, 500, 64),), lr=0.3, check_every=10,
+        patience=2, on_progress=seen.append,
+    )  # fmt: skip
+    assert info["iterations"] == 20
+    assert seen[-1]["step"] == 20 and seen[-1]["steps"] == 500
+
+
+def test_network_alone_learns(synthetic):
+    train, validation = synthetic
+    nets, info = fit_network(
+        DYNAMICS, train, validation, None, stages=((1, 600, 64),), lr=3e-3, check_every=50
+    )
+    assert info["start"] == pytest.approx(info["physics"])
+    assert info["best"] < 0.5 * info["start"]
+    model = {"inputs": INPUTS, "linear": None, "nets": nets}
+    before = rollout_error(DYNAMICS, validation, None, [0.2])
+    after = rollout_error(DYNAMICS, validation, model, [0.2])
+    assert after["linear"][0] < before["linear"][0]
+
+
+def test_export_round_trips(tmp_path):
+    exported = runs.train(PRESETS["MGD"], "linear+network", runs_dir=tmp_path, config=SMALL)
+    path = tmp_path / exported["hash"] / "model.json"
+    loaded = json.loads(path.read_text())
+    assert loaded == exported
+    assert loaded["format"] == 1 and loaded["lag"] is None and len(loaded["nets"]) == 2
+    # The file alone gives the published metrics again.
+    flights = runs.generated_flights(PRESETS["MGD"], SMALL, runs_dir=tmp_path)
+    again = runs.evaluate_model(PRESETS["MGD"], loaded, flights)
+    for split in ("free", "wrench"):
+        for who in ("physics", "model"):
+            for part in ("linear", "angular"):
+                assert again[split][who][part] == pytest.approx(loaded["metrics"][split][who][part])
+    # NumPy and PyTorch evaluate it the same way.
+    z = np.random.default_rng(0).normal(size=(5, len(INPUTS)))
+    assert np.allclose(predict(loaded, z), predict(loaded, torch.tensor(z)).numpy(), atol=1e-6)
+
+
+def test_cache_returns_the_same_result(tmp_path, monkeypatch):
+    first = runs.train(PRESETS["M"], "linear", runs_dir=tmp_path, config=SMALL)
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("trained again")
+
+    monkeypatch.setattr(runs, "fit_linear", forbidden)
+    assert runs.train(PRESETS["M"], "linear", runs_dir=tmp_path, config=SMALL) == first
+    with pytest.raises(AssertionError, match="trained again"):
+        runs.train(PRESETS["G"], "linear", runs_dir=tmp_path, config=SMALL)
+
+
+def test_stop_keeps_the_best_weights(tmp_path):
+    long = runs.Config(**{**SMALL.__dict__, "stages": ((1, 10_000, 64),), "check_every": 1000})
+    calls, progress = [], []
+    runs.generated_flights(PRESETS["MGD"], long, runs_dir=tmp_path)  # no calls to stop
+
+    def stop():
+        calls.append(None)
+        return len(calls) > 60
+
+    stopped = runs.train(
+        PRESETS["MGD"], "paper", on_progress=progress.append, should_stop=stop,
+        runs_dir=tmp_path, config=long,
+    )  # fmt: skip
+    assert stopped["stopped"] and stopped["validation"]["iterations"] == 60
+    # No check had happened before the stop: the weights reached by then are kept.
+    assert stopped["validation"]["best"] < 0.9 * stopped["validation"]["start"]
+    assert set(progress[-1]) == {"phase", "step", "steps", "loss", "physics_loss", "elapsed"}
+    assert progress[-1]["step"] == 60
+    # A stopped run is not a cache hit.
+    short = runs.Config(**{**SMALL.__dict__, "stages": ((1, 5, 64),)})
+    assert "stopped" not in runs.train(PRESETS["MGD"], "paper", runs_dir=tmp_path, config=short)
+
+
+def test_no_test_flight_reaches_training(tmp_path, monkeypatch):
+    seen = []
+    linear, network = runs.fit_linear, runs.fit_network
+
+    def spy_linear(dynamics, flights):
+        seen.extend(flights)
+        return linear(dynamics, flights)
+
+    def spy_network(dynamics, train, validation, *args, **kwargs):
+        seen.extend([*train, *validation])
+        return network(dynamics, train, validation, *args, **kwargs)
+
+    monkeypatch.setattr(runs, "fit_linear", spy_linear)
+    monkeypatch.setattr(runs, "fit_network", spy_network)
+    runs.train(PRESETS["D"], "linear+network", runs_dir=tmp_path, config=SMALL)
+    flights = runs.generated_flights(PRESETS["D"], SMALL, runs_dir=tmp_path)
+    tests = flights["free"] + flights["wrench"]
+    assert len(seen) == 3 + 3 + 1 and len(tests) == 2
+    for flight in seen:
+        for other in tests:
+            assert not np.array_equal(flight.command, other.command)
+        assert not flight.wrench.any()
+
+
+def test_splits_share_no_seed_and_no_maneuver():
+    config = runs.Config()
+    plans = {split: runs.plan(split, config) for split in runs.SEEDS}
+    seeds = [seed for items in plans.values() for _, seed, _ in items]
+    assert len(seeds) == len(set(seeds))
+    named = {
+        split: [m for m, _, _ in items if not isinstance(m, str)] for split, items in plans.items()
+    }
+    for test in named["free"] + named["wrench"]:
+        if np.any(np.array(test)[:, 0]):  # hover has no parameters
+            assert test not in named["train"]
+
+
+def test_flights_stay_inside_the_thrust_limits(tmp_path):
+    flights = runs.generated_flights(PRESETS["D"], SMALL, runs_dir=tmp_path)
+    low, high = runs.thrust_range(flights)
+    assert 0 <= low and high <= HexaParams().max_thrust
+    # The errors of the model do not change the flights, so presets share them.
+    runs.generated_flights(PRESETS["MGD"], SMALL, runs_dir=tmp_path)
+    assert len(list((tmp_path / "flights").iterdir())) == 1
+    assert flights["wrench"][0].wrench.any() and not flights["free"][0].wrench.any()
+
+
+def test_noise_changes_only_the_state():
+    flights = synthetic_flights(1, 3, steps=50)
+    noisy = runs.add_noise(flights, 0)[0]
+    assert np.array_equal(noisy.command, flights[0].command)
+    assert 0.02 < (noisy.state[:, 3] - flights[0].state[:, 3]).std() < 0.04
+    assert np.allclose(np.linalg.norm(noisy.state[:, 6:10], axis=1), 1)
+
+
+def test_stop_while_generating_and_while_scoring(tmp_path):
+    with pytest.raises(runs.Stopped):
+        runs.train(
+            PRESETS["M"], "linear", should_stop=lambda: True, runs_dir=tmp_path, config=SMALL
+        )
+    assert not list(tmp_path.glob("*/model.json"))
+    full = runs.train(PRESETS["M"], "linear", runs_dir=tmp_path, config=SMALL)
+    # With the flights cached, the stop arrives at the scoring: coarser scores, model saved.
+    quick = runs.train(
+        PRESETS["M"], "linear", should_stop=lambda: True, runs_dir=tmp_path, config=SMALL,
+        force=True,
+    )  # fmt: skip
+    assert quick["stopped"] and quick["linear"] == full["linear"]
+    assert quick["metrics"]["free"] != full["metrics"]["free"]
+    assert (tmp_path / quick["hash"] / "model.json").exists()

@@ -8,6 +8,7 @@ added to the wrench of the physics model. A model is stored as in section 3 of t
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 
 import numpy as np
 import torch
@@ -20,6 +21,26 @@ INPUTS = [f"u{i}" for i in range(6)] + [f"vb{i}" for i in range(3)] + [f"w{i}" f
 # Columns of INPUTS read by each branch, and the wrench components it corrects: as in the paper,
 # translation reads the velocity and rotation reads the body rates.
 BRANCHES = (((0, 1, 2, 3, 4, 5, 6, 7, 8), (0, 1, 2)), ((0, 1, 2, 3, 4, 5, 9, 10, 11), (3, 4, 5)))
+# The quadrotor: motor commands, body velocity, body rates and the measured battery voltage.
+QUADROTOR_INPUTS = [f"u{i}" for i in range(4)] + INPUTS[6:] + ["voltage"]
+
+
+def branches_for(names):
+    """As BRANCHES for any list of inputs: commands and voltage go to both branches."""
+
+    def read(*groups):
+        return tuple(i for i, n in enumerate(names) if n.rstrip("0123456789") in groups)
+
+    return ((read("u", "vb", "voltage"), (0, 1, 2)), (read("u", "w", "voltage"), (3, 4, 5)))
+
+
+def layout(platform: str):
+    """(inputs, branches) of the trained models of a platform."""
+    if platform == "hexarotor":
+        return INPUTS, BRANCHES
+    return QUADROTOR_INPUTS, branches_for(QUADROTOR_INPUTS)
+
+
 # (horizon in steps, maximum iterations, batch size)
 STAGES = ((1, 1200, 256), (25, 150, 64), (50, 80, 64))
 
@@ -43,7 +64,8 @@ def features(names, x, u, w_ext=None, voltage=None):
                 raise ValueError("this model needs the voltage")
             columns.append(voltage + 0 * x[..., 0])
         else:
-            columns.append(groups[name.rstrip("0123456789")][..., int(name[-1])])
+            group = name.rstrip("0123456789")
+            columns.append(groups[group][..., int(name[len(group) :])])
     return _backend(x).stack(columns, -1)
 
 
@@ -64,10 +86,9 @@ def predict(exported: dict, z):
     return r
 
 
-def residual_function(exported: dict, voltage=None):
-    """r(x, u, w_ext), ready for `ModelDynamics` and `observe`."""
+def _bind(exported: dict):
+    """voltage -> r(x, u, w_ext). Lists are slow to convert, so they are converted once."""
     names = exported["inputs"]
-    # Lists are slow to convert at every call.
     exported = dict(exported)
     if exported.get("linear"):
         exported["linear"] = {k: np.array(v) for k, v in exported["linear"].items()}
@@ -75,7 +96,41 @@ def residual_function(exported: dict, voltage=None):
         net | {"layers": [{k: np.array(v) for k, v in layer.items()} for layer in net["layers"]]}
         for net in exported["nets"]
     ]
-    return lambda x, u, w_ext=None: predict(exported, features(names, x, u, w_ext, voltage))
+
+    def bind(voltage):
+        return lambda x, u, w_ext=None: predict(exported, features(names, x, u, w_ext, voltage))
+
+    return bind
+
+
+def residual_function(exported: dict, voltage=None):
+    """r(x, u, w_ext), ready for `ModelDynamics` and `observe`."""
+    return _bind(exported)(voltage)
+
+
+def hover_input(dynamics: ModelDynamics) -> np.ndarray:
+    """The input that holds the believed drone level: where an input filter starts from."""
+    wrench = np.array([0, 0, dynamics.mass * dynamics.gravity, 0, 0, 0])
+    return np.linalg.lstsq(dynamics.allocation, wrench - dynamics.offset, rcond=None)[0]
+
+
+def lag_filtered(flights, tau: float, start, dt=0.004) -> list:
+    """The same flights with the inputs behind a first-order lag: the estimated motor states.
+
+    As in docs/interfaces.md, section 3: the state starts at `start` (the believed hover input) and
+    is updated once per sample with the command of that sample, then held. It reads past and
+    present commands only.
+    """
+    blend = 1 - np.exp(-dt / tau)
+    filtered = []
+    for flight in flights:
+        state = np.array(start, dtype=float)
+        command = np.empty_like(flight.command)
+        for k, u in enumerate(flight.command):
+            state = state + blend * (u - state)
+            command[k] = state
+        filtered.append(replace(flight, command=command))
+    return filtered
 
 
 def rollout_error(
@@ -86,34 +141,101 @@ def rollout_error(
     dt=0.004,
     measured=None,
     every=20,
+    measured_voltage=False,
 ):
     """RMSE of the twist at the end of each horizon, with the protocol of the lab plan.
 
     Predictions start every `every` samples (20 in the protocol) from index 5 and
     receive the recorded inputs and wrench. `residual` is what `ModelDynamics` accepts, or an
-    exported model. With `measured` (the same flights seen
+    exported model, whose input lag is applied here. With `measured` (the same flights seen
     by noisy sensors) predictions start from the measured state and are compared with the true
-    one. Returns {"linear": [m/s], "angular": [rad/s]}, one value per horizon.
+    one. A model that reads the voltage gets the one measured where the prediction starts, held:
+    later values are not known at that time. `measured_voltage=True` gives it the recorded
+    voltage along the horizon, which is not a forecast.
+    Returns {"linear": [m/s], "angular": [rad/s]}, one value per horizon.
     """
+    seen_flights = measured or flights
+    inputs = flights
+    bind = lambda voltage: residual  # noqa: E731
     if isinstance(residual, dict):
-        residual = residual_function(residual)
+        bind = _bind(residual)
+        if residual.get("lag"):
+            inputs = lag_filtered(flights, residual["lag"]["tau"], hover_input(dynamics), dt)
     steps = [round(h / dt) for h in horizons]
     squares = [[] for _ in steps]
-    for flight, seen in zip(flights, measured or flights, strict=True):
-        n = len(flight.state)
-        start = np.arange(5, n - min(steps), every)
-        x = seen.state[start]
-        for k in range(1, max(steps) + 1):
-            alive = start < n - k
-            start, x = start[alive], x[alive]
-            i = start + k - 1
-            x = dynamics.step(x, flight.command[i], flight.wrench[i], residual, dt)
-            if k in steps:
-                e = x - flight.state[start + k]
-                sums = np.stack([(e[:, 3:6] ** 2).sum(1), (e[:, 10:13] ** 2).sum(1)], 1)
-                squares[steps.index(k)].append(sums)
+    # All the flights advance together: one large batch is much faster than many small ones.
+    sizes = np.array([len(f.state) for f in flights])
+    first = np.concatenate([[0], np.cumsum(sizes)[:-1]])
+    pairs = list(zip(flights, seen_flights, inputs, strict=True))
+    truth = np.concatenate([f.state for f in flights])
+    wrench = np.concatenate(
+        [np.zeros((len(f.state), 6)) if f.wrench is None else f.wrench for f in flights]
+    )
+    command = np.concatenate([fed.command for _, _, fed in pairs])
+    measured_states = np.concatenate([seen.state for _, seen, _ in pairs])
+    volts = None
+    if all(seen.voltage is not None for _, seen, _ in pairs):
+        volts = np.concatenate([seen.voltage for _, seen, _ in pairs])
+    local = [np.arange(5, n - min(steps), every) for n in sizes]
+    start = np.concatenate([o + at for o, at in zip(first, local, strict=True)])
+    end = np.concatenate([np.full(len(at), o + n) for o, n, at in zip(first, sizes, local,
+                                                                       strict=True)])  # fmt: skip
+    x = measured_states[start]
+    for k in range(1, max(steps) + 1):
+        alive = start < end - k
+        start, end, x = start[alive], end[alive], x[alive]
+        i = start + k - 1
+        voltage = None if volts is None else volts[i if measured_voltage else start]
+        x = dynamics.step(x, command[i], wrench[i], bind(voltage), dt)
+        if k in steps:
+            e = x - truth[start + k]
+            sums = np.stack([(e[:, 3:6] ** 2).sum(1), (e[:, 10:13] ** 2).sum(1)], 1)
+            squares[steps.index(k)].append(sums)
     rmse = [np.sqrt(np.concatenate(s).mean(0)) for s in squares]
     return {"linear": [float(r[0]) for r in rmse], "angular": [float(r[1]) for r in rmse]}
+
+
+def learn_lag(
+    dynamics: ModelDynamics,
+    train,
+    validation,
+    names,
+    dt=0.004,
+    bounds=(0.002, 0.2),
+    iterations: int = 14,
+    on_step=None,
+) -> float:
+    """The time constant of the motors, learned from the data [s].
+
+    Golden-section search on its logarithm. For every candidate the linear residual is solved on
+    the training flights, and scored 0.1 s ahead on the validation flights: translation and
+    rotation, each as a fraction of the error of the physics model.
+    """
+    base = rollout_error(dynamics, validation, None, [0.1], dt)
+
+    def cost(log_tau):
+        tau = float(np.exp(log_tau))
+        fed = lag_filtered(train, tau, hover_input(dynamics), dt)
+        model = {"inputs": names, "linear": fit_linear(dynamics, fed, names, dt), "nets": []}
+        score = rollout_error(dynamics, validation, model | {"lag": {"tau": tau}}, [0.1], dt)
+        return sum(score[k][0] / base[k][0] for k in ("linear", "angular"))
+
+    ratio = (5**0.5 - 1) / 2
+    low, high = np.log(bounds)
+    a, b = high - ratio * (high - low), low + ratio * (high - low)
+    fa, fb = cost(a), cost(b)
+    for step in range(iterations):
+        if on_step:
+            on_step(step + 1, iterations)
+        if fa < fb:
+            high, b, fb = b, a, fa
+            a = high - ratio * (high - low)
+            fa = cost(a)
+        else:
+            low, a, fa = a, b, fb
+            b = low + ratio * (high - low)
+            fb = cost(b)
+    return float(np.exp((low + high) / 2))
 
 
 def one_step_residual(dynamics: ModelDynamics, flight, dt=0.004):
@@ -140,8 +262,12 @@ def one_step_residual(dynamics: ModelDynamics, flight, dt=0.004):
 
 
 def _regression(dynamics, flights, names, dt):
+    """The voltage of a sample is the one measured where its interval starts."""
     parts = [one_step_residual(dynamics, f, dt) for f in flights]
-    z = np.concatenate([features(names, x, u, w) for x, u, w, _ in parts])
+    voltages = [None if f.voltage is None else f.voltage[:-1] for f in flights]
+    z = np.concatenate(
+        [features(names, x, u, w, v) for (x, u, w, _), v in zip(parts, voltages, strict=True)]
+    )
     return z, np.concatenate([p[3] for p in parts])
 
 
@@ -172,11 +298,14 @@ class _Windows:
         self.x, self.u = stack
         wrench = [np.zeros((len(f.state), 6)) if f.wrench is None else f.wrench for f in flights]
         self.w = torch.as_tensor(np.concatenate(wrench), dtype=torch.float32)
+        voltage = [np.zeros(len(f.state)) if f.voltage is None else f.voltage for f in flights]
+        self.v = torch.as_tensor(np.concatenate(voltage), dtype=torch.float32)
         self.horizon = horizon
 
     def batch(self, index):
         at = self.starts[index] + torch.arange(self.horizon + 1)[:, None]
-        return self.x[at], self.u[at[:-1]], self.w[at[:-1]]
+        # The voltage is held at its first value, as in a prediction.
+        return self.x[at], self.u[at[:-1]], self.w[at[:-1]], self.v[at[0]]
 
     def spread(self, size):
         """A fixed, evenly spaced sample, the same at every call."""
@@ -248,8 +377,8 @@ def fit_network(
         fixed = {k: torch.as_tensor(v, dtype=torch.float32) for k, v in linear.items()}
     model = {"linear": fixed, "nets": nets}
 
-    def residual(x, u, w_ext):
-        return predict(model, features(names, x, u, w_ext))
+    def residual(voltage):
+        return lambda x, u, w_ext: predict(model, features(names, x, u, w_ext, voltage))
 
     # Typical change of the twist in one sample: translation and rotation weigh the same.
     change = np.concatenate(
@@ -257,8 +386,9 @@ def fit_network(
     )
     change = torch.as_tensor(np.maximum(np.sqrt((change**2).mean(0)), 1e-6), dtype=torch.float32)
 
-    def loss_on(batch, function):
-        x, u, w = batch
+    def loss_on(batch, make):
+        x, u, w, voltage = batch
+        function = None if make is None else make(voltage)
         state, total = x[0], 0.0
         for k in range(len(u)):
             state = dynamics.step(state, u[k], w[k], function, dt)
@@ -269,9 +399,9 @@ def fit_network(
 
     check = _Windows(validation, max(h for h, _, _ in stages)).spread(512)
 
-    def validate(function=residual):
-        with torch.no_grad():
-            return float(loss_on(check, function))
+    def validate(make=residual):
+        with torch.inference_mode():
+            return float(loss_on(check, make))
 
     def snapshot():
         return [p.detach().clone() for p in parameters]

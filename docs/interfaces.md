@@ -1,0 +1,161 @@
+# Interfaces
+
+Contracts shared by the simulators, the training code, the lab server, the page and the scene.
+Only the coordinator edits this file.
+
+## 1. Conventions
+
+SI units and radians everywhere, errors as fractions (`-0.025`, not `-2.5`). Sampling `dt = 0.004` s.
+
+| Symbol | Layout | Frame |
+|---|---|---|
+| `state` | `[p(3), v(3), q(4), w(3)]`, 13 values | `p`, `v` world; `q` = wxyz, body to world; `w` body |
+| `u`, hexarotor | 6 rotor thrusts [N], recorded as `gamma` | along each rotor axis |
+| `u`, quadrotor | 4 motor commands, 0..1 | - |
+| `w_ext` | `[force(3), torque(3)]` | body |
+| `voltage` | 1 value [V], quadrotor only | - |
+
+`knode_drone.learning` keeps its own state with body-frame velocity: convert explicitly, never pass
+one for the other. Inputs are held from sample `k` to `k+1`. Python integrates with RK4 at `dt`.
+
+**Residual.** One definition for every model and platform: a **body-frame wrench** `r = [f(3), tau(3)]`
+in N and N m, added to the wrench of the physics model:
+
+    dv = R (G_b u + w_ext + r)[0:3] / m_b - g e3
+    dw = J_b^-1 ((G_b u + w_ext + r)[3:6] - w x J_b w)
+
+`_b` are the parameters the model believes. This is the convention of the old weights.
+
+## 2. Setup
+
+What identifies a problem to learn. Missing keys are zero.
+
+```json
+{"platform": "hexarotor",
+ "errors": {"mass": -0.025, "inertia": 0.035, "tilt": 0.05, "arm": -0.025, "c_t": -0.2, "c_f": 0.2},
+ "effects": {"air_drag": 0.1}}
+```
+
+- `platform`: `hexarotor` or `quadrotor`.
+- `errors`: change what the model believes. `believed = true * (1 + error)`. The quadrotor supports
+  `mass`, `inertia`, `arm`, `c_t`, `c_f`.
+- `effects`: change what the real drone does; the model ignores them. A strength of 0 means off.
+
+| Effect | Unit of the strength | Hexarotor | Quadrotor |
+|---|---|---|---|
+| `air_drag` | N s/m on world velocity (`-d v`), and N m s on body rates | yes | yes |
+| `rotor_friction` | fraction of the rotor wrench lost, `-d G u` | yes | yes |
+| `quadratic_thrust` | 0..1 blend from linear to quadratic | no | yes |
+| `saturation` | 1 = limits active | yes, 0..`2 m g / (6 cos tilt)` N | yes, 0..1 |
+| `motor_lag` | time constant [s] | yes, on thrusts | yes, on speeds |
+| `battery` | charge at takeoff, 0 = off | no | yes |
+| `payload` | kg, at the center of mass | yes | yes |
+| `wind` | N, steady force along world x | yes | yes |
+
+**Setup key**: canonical JSON of `{platform, errors, effects}`: zeros dropped, numbers rounded to 6
+decimals and written without trailing zeros, keys sorted, no spaces. Python (`knode_drone.setup.key`)
+and JavaScript (`Lab.setupKey`) must agree; a test compares them.
+
+**Run hash**: first 12 hex digits of the SHA-256 of the canonical JSON of
+`{setup, data: {source, noise, seed}, model, seed}`.
+
+- `data.source`: `recorded-5e86b7e` (friction 0.001), `recorded-main` (friction 0) or `generated`.
+- `data.noise`: 0 or 1, multiplies the standard noise of `experiments/battery.py`.
+- `model`: `linear`, `linear+network`, `paper`, or `thesis` (the old weights, not trainable).
+
+Recorded flights are valid only when `effects` is empty. `Test_data_0` equals `Training_data_0`: leave it
+out of every new test set. New results use tests 1-3 (free flight) and 4-10 (external wrench).
+
+Presets: `perfect`, `M`, `G`, `MG-1`, `MG-2` set `errors` only, as in the plan. `D` is
+`effects {air_drag: 0.1, rotor_friction: 0.1}`; `MGD` is `D` plus the errors of `MG-1`.
+
+## 3. Exported model
+
+One JSON file per model, read by the page and by Python. Output is always the residual `r`.
+
+```json
+{"format": 1, "setup": {}, "key": "...", "model": "linear+network", "hash": "...",
+ "inputs": ["u0", "...", "vb0", "vb1", "vb2", "w0", "w1", "w2"],
+ "linear": {"A": [[6 rows, one column per input]], "b": [6]},
+ "nets": [{"inputs": [0, 1], "outputs": [0, 1, 2], "mean": [], "std": [], "scale": [],
+           "layers": [{"W": [[]], "b": []}]}],
+ "lag": null,
+ "metrics": {"horizons": [0.1, 0.5, 1, 2],
+             "free": {"physics": {"linear": [], "angular": []}, "model": {"linear": [], "angular": []}},
+             "wrench": {}},
+ "data": {}, "seed": 0, "seconds": 12.3, "commit": "abc1234"}
+```
+
+- Input names: `u<i>`, `vb<i>` body velocity, `vw<i>` world velocity, `w<i>` body rates, `f<i>` and `t<i>`
+  external force and torque, `voltage`.
+- `r = A z + b + sum over nets of scale * net((z[inputs] - mean) / std)`. ReLU between layers, last layer
+  linear. `linear` may be null, `nets` may be empty.
+- `lag`: null, or `{"tau": s}`: the model filters `u` with a first-order lag before using it, in the
+  physics and in the residual.
+- `metrics` are RMSE at the end of the horizon, linear [m/s] and angular [rad/s], on test flights.
+
+## 4. Python API
+
+```python
+knode_drone.setup:    Setup(platform, errors, effects), key(setup), run_hash(...), PRESETS
+knode_drone.hexarotor: HexaParams, believed(params, errors), allocation(params) -> (6, 6)
+knode_drone.platforms: make_real(setup), make_model_dynamics(setup) -> f(x, u, w_ext, residual)
+                      fly_setup(setup, maneuver, seconds, seed, ...) -> Flight
+knode_drone.recorded: load_recorded(source, "train" | "free" | "wrench") -> list of flights
+knode_drone.thesis:   load_thesis_model() -> exported model dict (section 3)
+knode.residual:       predict(exported, z), rollout_error(...), fit_linear(...), fit_network(...)
+knode.runs:           train(setup, model, seed, data, on_progress, should_stop) -> exported dict,
+                      cached in runs/<hash>/model.json
+```
+
+`on_progress` receives `{"phase", "step", "steps", "loss", "physics_loss", "elapsed"}`.
+
+## 5. Lab server
+
+`127.0.0.1` only. Rejects requests whose `Host` or `Origin` is not the server itself. JSON in and out;
+errors are `{"error": "..."}` with a 4xx or 5xx status.
+
+| Request | Answer |
+|---|---|
+| `GET /` | the page |
+| `GET /api/status` | `{"lab": true, "commit": "...", "models": ["linear", "linear+network", "paper"]}` |
+| `GET /api/model?key=K&model=M` | exported model, or 404 |
+| `POST /api/train` `{"setup", "model", "seed", "noise"}` | `{"job": "id"}`; one job at a time, otherwise 409 |
+| `GET /api/jobs/<id>` | `{"state": "running" / "done" / "stopped" / "failed", "progress": {}, "hash", "error"}` |
+| `POST /api/jobs/<id>/stop` | same as above |
+| `GET /api/runs` | list of `{"hash", "name", "setup", "model", "seed", "seconds", "metrics", "commit"}` |
+| `PATCH /api/runs/<hash>` `{"name"}` | the run |
+| `GET /api/runs.csv`, `/api/runs.json` `?hash=a&hash=b` | export |
+
+The page polls the job twice per second.
+
+## 6. Scene
+
+`web/scene/dist/scene.js` is one classic script, no network, that defines `window.LabScene`:
+
+```js
+const scene = LabScene.create(container, { platform: "hexarotor", view: "overlay", simple: false });
+scene.setDrones([{ key: "real", label: "Real drone", color: "#...", ghost: false }, ...]);
+scene.setState("physics", { pos: [x, y, z], quat: [w, x, y, z], rotors: [rad/s, ...] });
+scene.setVisible("physics", true);
+scene.setTrail("physics", [[x, y, z], ...]);   // may be empty
+scene.setView("overlay" | "side");  scene.setPlatform(name);  scene.setSimple(true);
+scene.render(timeSeconds);  scene.resize();  scene.dispose();
+scene.mode;                                     // "webgl" or "simple"
+```
+
+World axes: x forward, y left, z up, metres, ground at z = 0. Without WebGL it falls back to `simple`,
+with the same interface. The scene never computes physics.
+
+**Trajectory file**, for the scene, the GIF and the fixture `tests/data/trajectory.json`:
+
+```json
+{"platform": "hexarotor", "dt": 0.016, "horizon": 0.5,
+ "drones": {"real": {"label": "Real drone", "ghost": false,
+                     "frames": [[t, x, y, z, qw, qx, qy, qz, rotor speeds...]]}}}
+```
+
+## 7. Colours
+
+Real `#257de0` / dark `#338ced`, physics `#f47230` / `#e76624`, learned `#00b894` / `#00a888`, linear
+residual `#6a4ce2` / `#9887ef`. The colour follows the model, everywhere.

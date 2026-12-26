@@ -78,10 +78,12 @@
   <eq id="reality" class="star"></eq>
   <figure class="drawing" id="fig-reality"></figure>
   <div class="pair aside"><p><b>Wrong numbers:</b> mass, inertia, geometry</p><p><b>Missing physics:</b> drag, battery, motor lag</p></div>
-  <p class="tag">Simulated, first {{horizon}} s, errors {{setup}}</p>
+  <p class="tag">Simulated, {{horizon}} s of flight, wrong parameters</p>
   <details class="notes"><summary>Notes</summary>
     <p>Test flight {{path_flight}} of the thesis data, from {{path_start}} s. Same start and same thrusts for both. $@phi$ is a missing acceleration: the gap of {{gap_physics}} cm is what it builds up; over {{windows}} stretches of test flight the median is {{median_physics}} cm.</p>
-    <p>In this flight almost all of the residual comes from wrong numbers: mass, inertia, arm, tilt and rotor coefficients. The labels name what a real drone would add; the simulator below can switch those effects on.</p>
+    <p>The model has wrong parameters, called MG-1: mass, inertia, arm, tilt and rotor coefficients are off by 2.5 to 20%. They explain almost all of the missing linear acceleration. The missing angular acceleration also contains a small torque of the thesis simulator that grows with the thrusts.</p>
+    <p><b>The gap is not made by the wrong parameters alone.</b> That small torque turns the drone, and over 2 s a small rotation moves it far: even a model with the true parameters ends {{median_true}} cm away, in the median.</p>
+    <p>The labels name what a real drone would add. The simulator below can switch those effects on.</p>
     <p>A steady wind present during training would be learned as residual. One that appears later would be reported as a push.</p>
     <sources of="reality"></sources>
   </details>
@@ -92,10 +94,10 @@
   <p class="one">A small network learns the missing part.</p>
   <eq id="network" class="star"></eq>
   <figure class="drawing chart"><div class="plot" id="plot-residual"></div></figure>
-  <p class="tag">Simulated, test flight {{residual_flight}}, thesis network, errors {{setup}}</p>
+  <p class="tag">Simulated, test flight {{residual_flight}}, thesis network, wrong parameters</p>
   <details class="notes"><summary>Notes</summary>
     <p>The curve is the first of the six components: the missing acceleration along the world x axis. For the three linear components the network leaves {{left_linear}} m/s² of the {{missing_linear}} m/s² that were missing.</p>
-    <p><b>Rotation is harder.</b> There {{missing_angular}} rad/s² were missing, and the error with the network is {{left_angular}} rad/s². Root mean squares on this flight, measured from the recording one sample at a time.</p>
+    <p><b>Rotation is not learned on this flight.</b> There {{missing_angular}} rad/s² were missing, and the error with the network is {{left_angular}} rad/s². Root mean squares on this flight, measured from the recording one sample at a time.</p>
     <p>The thesis network has three hidden layers for each branch and also reads the external wrench, which is zero here. The paper describes one hidden layer of 64 units.</p>
     <sources of="network split onestep"></sources>
   </details>
@@ -109,7 +111,7 @@
   <eq id="hybrid" class="small"></eq>
   <p class="tag">Simulated, same flight as before</p>
   <details class="notes"><summary>Notes</summary>
-    <p>After {{horizon}} s the KNODE model is {{gap_knode}} cm from the real drone, the physics model {{gap_physics}} cm. Over {{windows}} stretches of test flight the medians are {{median_knode}} and {{median_physics}} cm. Almost all of the error that remains comes from the rotation, where the network is less exact.</p>
+    <p>After {{horizon}} s the KNODE model is {{gap_knode}} cm from the real drone, the physics model {{gap_physics}} cm. Over {{windows}} stretches of test flight the medians are {{median_knode}} and {{median_physics}} cm. Almost all of the error that remains comes from the rotation, which this network hardly improves.</p>
     <sources of="knode hybrid"></sources>
   </details>
 </section>
@@ -144,7 +146,7 @@
   <p class="one">Everything running on the drone.</p>
   <figure class="drawing diagram-host"><div id="diagram-flight"></div></figure>
   <details class="notes"><summary>Notes</summary>
-    <p>The network no longer changes. The wrench observer uses the same KNODE model that was trained, and gives the controller an estimate of the push. The push itself enters only the real drone: no software reads it.</p>
+    <p>The network no longer changes. The wrench observer uses the same KNODE model that was trained, and estimates the push. A force controller could use that estimate; here nothing does. The push itself enters only the real drone: no software reads it.</p>
     <p>The state estimator is assumed perfect here.</p>
   </details>
 </section>
@@ -156,7 +158,7 @@
   <figure class="drawing chart low" data-step="5"><div class="plot" id="plot-push"></div></figure>
   <p class="tag" data-step="5">Simulated, test flight {{push_flight}}, vertical force</p>
   <details class="notes"><summary>Notes</summary>
-    <p>MO is the classical momentum-based observer, NeMO the same with the learned part. On this flight the error of the force is {{mo_push}} N with MO and {{nemo_push}} N with NeMO: root mean squares after the first second, force only. Of the flights with a strong vertical push, it is the one closest to the median error of all seven. Part of what remains is delay, 10 ms with a gain of 100/s.</p>
+    <p>MO is the classical momentum-based observer, NeMO the same with the learned part. On this flight the error of the force is {{mo_push}} N with MO and {{nemo_push}} N with NeMO: root mean squares after the first second, force only. Of the flights with a strong vertical push, it is the one closest to the median error of all seven. Nearly all of what remains with NeMO is delay: 10 ms with a gain of 100/s. The thesis network used for this curve also reads the current estimate of the push.</p>
     <p>For the torque NeMO is not better than MO with this network.</p>
     <sources of="momentum observer mo nemo"></sources>
   </details>

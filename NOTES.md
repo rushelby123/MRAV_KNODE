@@ -95,7 +95,9 @@ For Gabriele. The page keeps the symbols of the paper. These points make them ex
 **Paths and residual of the talk** (`experiments/talk.py`). Over 12 windows of 2 s on test flights 1-3, the physics model
 ends 50 cm from the real drone and the thesis network 18 cm, in the median. With an exact residual for the rotation only,
 the network would end at 0.7 cm: what remains is rotation. The true residual is measured on the recording, one step at a
-time. The true parameters are not enough, because the recordings contain the extra `-0.001 gamma`.
+time. The true parameters are not enough, because the recordings contain the extra `-0.001 gamma`. That term is a torque too, and it matters over 2 s: a model with the true parameters
+ends 54 cm away, so the 50 cm of screen 7 are not the effect of the wrong parameters alone. The notes of that screen say
+so. On test flight 1 the thesis network leaves as much missing angular acceleration as it finds (0.053 rad/s²).
 
 **Noise in the lab**: no sensor model and no EKF. "With sensor noise" adds independent Gaussian errors to the recorded
 state (0.005 m, 0.03 m/s, 0.002 on the quaternion, 0.02 rad/s) and voltage (0.05 V) for training and scoring. The flight

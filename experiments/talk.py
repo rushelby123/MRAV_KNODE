@@ -42,8 +42,8 @@ def rounded(values, digits=5):
     return np.round(np.asarray(values, float), digits).tolist()
 
 
-def paths(physics, learned) -> dict:
-    windows = []
+def paths(exact, physics, learned) -> dict:
+    windows, unavoidable = [], []
     for n, flight in enumerate(load_recorded(SOURCE, "free")):
         for start in range(SKIP, len(flight.command) - HORIZON, HORIZON):
             real = flight.state[start : start + HORIZON + 1, :3]
@@ -51,6 +51,7 @@ def paths(physics, learned) -> dict:
             guess = [r[:, :3] for r in rolled]
             gaps = [np.linalg.norm(g - real, axis=1) for g in guess]
             ends = [x[-1, 6:10] for x in (flight.state[: start + HORIZON + 1], *rolled)]
+            unavoidable.append(np.linalg.norm(roll(exact, flight, start)[-1, :3] - real[-1]))
             windows.append((n + 1, start, real, guess, gaps, ends))
     final = np.array([[g[-1] for g in w[4]] for w in windows])
     middle = np.median(final, axis=0)
@@ -62,7 +63,12 @@ def paths(physics, learned) -> dict:
         "start": start * DT,
         "horizon": HORIZON * DT,
         "windows": len(windows),
-        "median_gap": {"physics": float(middle[0]), "knode": float(middle[1])},
+        "median_gap": {
+            "physics": float(middle[0]),
+            "knode": float(middle[1]),
+            # The recordings contain a term that no parameter explains (NOTES.md).
+            "true_parameters": float(np.median(unavoidable)),
+        },
         "gap": {"physics": float(gaps[0][-1]), "knode": float(gaps[1][-1])},
         # Attitude at the end, quaternion w x y z, body to world.
         "end_attitude": {
@@ -135,12 +141,12 @@ def push(physics, learned) -> dict:
 
 
 def main() -> None:
-    physics = make_model_dynamics(PRESETS[SETUP])
+    exact, physics = (make_model_dynamics(PRESETS[n]) for n in ("perfect", SETUP))
     learned = residual_function(load_thesis_model())
     data = {
         "setup": SETUP,
         "model": "thesis",
-        "paths": paths(physics, learned),
+        "paths": paths(exact, physics, learned),
         "residual": residuals(physics, learned),
         "push": push(physics, learned),
     }

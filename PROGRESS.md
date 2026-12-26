@@ -87,4 +87,4 @@ Plan: `KNODE_LAB_PLAN.md`. Contracts: `docs/interfaces.md`. Branch: `feature/kno
 | 4. Screens 1, 7, 8, 10 and less text | done |
 | 5. Diagrams 11 to 13, in steps | done |
 | 6. Talk mode | done |
-| 7. Final check | to do |
+| 7. Final check | done: no sign error in the diagrams, data recomputed independently, seven texts corrected |

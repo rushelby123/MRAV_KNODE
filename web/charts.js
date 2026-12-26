@@ -83,7 +83,7 @@ const Charts = (() => {
     for (const item of [...items].reverse()) {
       item.at = Math.min(item.at, ceiling);
       ceiling = item.at - 18;
-      el(svg, "line", { x1: x, x2: x + 10, y1: item.at, y2: item.at, style: `stroke:var(${item.color});stroke-width:1.75;stroke-dasharray:${item.dash ? "4 2" : "none"}` });
+      el(svg, "line", { x1: x, x2: x + 10, y1: item.at, y2: item.at, style: `stroke:var(${item.color});stroke-width:1.5;stroke-dasharray:${item.dash ? "4 2" : "none"}` });
       el(svg, "text", { x: x + 14, y: item.at + 5, class: "ink" }, item.name);
     }
   }
@@ -111,9 +111,9 @@ const Charts = (() => {
     for (const s of series) {
       el(svg, "polyline", {
         points: s.values.map((v, i) => `${sx(i)},${sy(v)}`).join(" "),
-        fill: "none", style: `stroke:var(${s.color});stroke-width:1.75;stroke-dasharray:${s.dash ? "6 4" : "none"}`,
+        fill: "none", style: `stroke:var(${s.color});stroke-width:1.5;stroke-dasharray:${s.dash ? "6 4" : "none"}`,
       });
-      s.values.forEach((v, i) => el(svg, "circle", { cx: sx(i), cy: sy(v), r: 3.5, style: `fill:var(${s.color});stroke:var(--surface);stroke-width:2` }));
+      s.values.forEach((v, i) => el(svg, "circle", { cx: sx(i), cy: sy(v), r: 3.5, style: `fill:var(${s.color});stroke:var(--surface);stroke-width:1.5` }));
     }
     endLabels(svg, series.map((s) => ({ y: sy(s.values[s.values.length - 1]), color: s.color, name: s.name, dash: s.dash })), w - R + 6, T, h - B);
     onHover(box, (at) => {
@@ -133,8 +133,8 @@ const Charts = (() => {
   }
 
   // True and learned residual over the last `window` seconds; the right edge is the current instant.
-  function timeChart(box, { points, series, unit, window: span, now, floor = unit === "N" ? 0.5 : 0.1 }) {
-    const [svg, w, h] = svgIn(box, `Missing wrench over time, ${unit}`);
+  function timeChart(box, { points, series, unit, window: span, now, floor = unit === "N" ? 0.5 : 0.1, label = `Missing wrench over time, ${unit}` }) {
+    const [svg, w, h] = svgIn(box, label);
     const tip = tooltip(box);
     const L = 50, R = w < 460 ? 84 : 118, T = 28, B = 42;
     const x0 = Math.max(0, now - span);
@@ -158,10 +158,10 @@ const Charts = (() => {
       if (!line.length) continue;
       el(svg, "polyline", {
         points: line.map((p) => `${sx(p.t).toFixed(1)},${sy(p[s.field]).toFixed(1)}`).join(" "),
-        fill: "none", style: `stroke:var(${s.color});stroke-width:${s.width || 1.75};stroke-linejoin:round`,
+        fill: "none", style: `stroke:var(${s.color});stroke-width:${s.width || 1.5};stroke-dasharray:${s.dash ? "5 4" : "none"};stroke-linejoin:round`,
       });
       const last = line[line.length - 1];
-      el(svg, "circle", { cx: sx(last.t), cy: sy(last[s.field]), r: 3.5, style: `fill:var(${s.color});stroke:var(--surface);stroke-width:2` });
+      el(svg, "circle", { cx: sx(last.t), cy: sy(last[s.field]), r: 3.5, style: `fill:var(${s.color});stroke:var(--surface);stroke-width:1.5` });
       ends.push({ y: sy(last[s.field]), color: s.color, name: s.name, dash: s.dash });
     }
     endLabels(svg, ends, sx(points[points.length - 1].t) + 6, T, h - B);
@@ -208,7 +208,7 @@ const Charts = (() => {
     for (const s of series) {
       el(svg, "polyline", {
         points: s.values.map((v, i) => `${sx(xs[i]).toFixed(1)},${sy(v).toFixed(1)}`).join(" "),
-        fill: "none", style: `stroke:var(${s.color});stroke-width:1.75;stroke-dasharray:${s.dash ? "6 4" : "none"}`,
+        fill: "none", style: `stroke:var(${s.color});stroke-width:1.5;stroke-dasharray:${s.dash ? "6 4" : "none"}`,
       });
     }
     endLabels(svg, series.map((s) => ({ y: sy(s.values[s.values.length - 1]), color: s.color, name: s.name, dash: s.dash })), w - R + 2, T, h - B);

@@ -21,13 +21,15 @@
 - A real drone, or real logs. ROS 2 outside the container. Browsers other than Chrome, and a physical phone.
 - A lower observer gain with noisy sensors.
 
-**In progress: the page as a companion to a talk.** Screens 2 to 6 (frames, one rotor, six rotors, Newton and Euler, the
-model written out) are finished and reviewed. Screens 7 to 9 have their equations and no figure yet. Still in the old
-form: the first screen, the state estimation text, the training diagram. Not started: Flight and Observer views, the talk
-mode. The GIF and the MP4 still have the old colours.
+**The page as a companion to a talk.** Fourteen screens, from the problem to the lab, each with a sentence, a figure and an
+equation; everything else is in the Notes of the screen. `Present` starts the talk: arrows, space or a remote move on,
+`N` opens the notes, `D` changes theme, Escape leaves. The GIF and the MP4 still have the old colours. On a phone the
+two longest equations scroll sideways, and some screens scroll down. Not tried: a real remote, a projector, a real phone.
 
 **Open the page**: open `web/index.html`, or run `uv run knode-lab` to train. Rebuild it with
-`uv run python web/build.py`.
+`uv run python web/build.py`. After a change to `results/talk.json`
+run `node web/scene/still.mjs` too, because the ghosts of screens 7 and 9 are rendered from it. `web/explainer/check.mjs`
+checks the page and the whole talk in Chrome.
 
 ## Thesis code, to check with Gabriele
 
@@ -89,6 +91,11 @@ For Gabriele. The page keeps the symbols of the paper. These points make them ex
     paper without external wrench.
 16. In the drawings the thrusts start at the propellers, 6.5 cm above the plane that the paper and the code use for the
     lever arms. The torque of screen 4 is computed with the allocation matrix, not from the drawn heights.
+
+**Paths and residual of the talk** (`experiments/talk.py`). Over 12 windows of 2 s on test flights 1-3, the physics model
+ends 50 cm from the real drone and the thesis network 18 cm, in the median. With an exact residual for the rotation only,
+the network would end at 0.7 cm: what remains is rotation. The true residual is measured on the recording, one step at a
+time. The true parameters are not enough, because the recordings contain the extra `-0.001 gamma`.
 
 **Noise in the lab**: no sensor model and no EKF. "With sensor noise" adds independent Gaussian errors to the recorded
 state (0.005 m, 0.03 m/s, 0.002 on the quaternion, 0.02 rad/s) and voltage (0.05 V) for training and scoring. The flight

@@ -80,11 +80,11 @@ Plan: `KNODE_LAB_PLAN.md`. Contracts: `docs/interfaces.md`. Branch: `feature/kno
 
 | Step | State |
 | --- | --- |
-| 1. Screens 5, 6 and 9 | done, equations only on 7 to 9 |
+| 1. Screens 5, 6 and 9 | done |
 | 2. Drawings in style B, screens 2 to 6 | done |
 | 3. Review of the expanded model, frames, signs | done: no sign error, one wrong citation and some texts corrected |
-| Stop: the author looks at screens 2 to 6 | waiting |
-| 4. Screens 1, 7, 8, 10 and less text | to do |
-| 5. Diagrams 11 to 13, in steps | to do |
-| 6. Talk mode | to do |
+| Stop: the author looks at screens 2 to 6 | asked to go on, no comment on the single screens |
+| 4. Screens 1, 7, 8, 10 and less text | done |
+| 5. Diagrams 11 to 13, in steps | done |
+| 6. Talk mode | done |
 | 7. Final check | to do |

@@ -64,12 +64,32 @@ function sources(ids) {
   return `<ul>${items.join("")}</ul>`;
 }
 
-// Numbers come from results/observer.json, never typed in the text.
+// Numbers come from results/observer.json and results/talk.json, never typed in the text.
+const talk = JSON.parse(read("../../results/talk.json"));
+const cm = (metres) => (100 * metres).toFixed(0);
+const rms = (parts) => Number(Math.hypot(...parts).toPrecision(2)).toString();
 const observer = JSON.parse(read("../../results/observer.json")).rk4;
 const values = {
   mo_free: observer.mo["tests 1-3"][0].toFixed(2),
   nemo_free: observer.thesis["tests 1-3"][0].toFixed(3),
   removed: Math.floor(100 * (1 - observer.thesis["tests 1-3"][0] / observer.mo["tests 1-3"][0])).toString(),
+  horizon: String(talk.paths.horizon),
+  setup: talk.setup,
+  path_flight: String(talk.paths.flight),
+  path_start: String(talk.paths.start),
+  windows: String(talk.paths.windows),
+  gap_physics: cm(talk.paths.gap.physics),
+  gap_knode: cm(talk.paths.gap.knode),
+  median_physics: cm(talk.paths.median_gap.physics),
+  median_knode: cm(talk.paths.median_gap.knode),
+  residual_flight: String(talk.residual.flight),
+  missing_linear: rms(talk.residual.missing.slice(0, 3)),
+  left_linear: rms(talk.residual.left.slice(0, 3)),
+  missing_angular: rms(talk.residual.missing.slice(3)),
+  left_angular: rms(talk.residual.left.slice(3)),
+  push_flight: String(talk.push.flight),
+  mo_push: talk.push.error.mo.toFixed(2),
+  nemo_push: talk.push.error.nemo.toFixed(2),
 };
 
 const html = read("sections.html")
@@ -101,7 +121,7 @@ const css = read("node_modules/katex/dist/katex.min.css").replace(/@font-face\{[
 });
 
 mkdirSync(join(here, "dist"), { recursive: true });
-const inputs = ["content.json", "sections.html", "diagram.json", "../../results/observer.json"].filter((f) => existsSync(join(here, f)));
+const inputs = ["content.json", "sections.html", "diagram.json", "../../results/observer.json", "../../results/talk.json"].filter((f) => existsSync(join(here, f)));
 const stamp = createHash("sha256").update(inputs.map(read).join("\0")).digest("hex").slice(0, 16);
 writeFileSync(join(here, "dist/explainer.html"), html);
 writeFileSync(join(here, "dist/math.json"), JSON.stringify({ stamp, ...math }));

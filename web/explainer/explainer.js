@@ -3,7 +3,6 @@
 // it is the only text that goes through innerHTML.
 const Explainer = (() => {
   "use strict";
-  const NS = "http://www.w3.org/2000/svg";
   const $ = (id) => document.getElementById(id);
 
   function html(tag, attrs = {}, ...children) {
@@ -13,116 +12,26 @@ const Explainer = (() => {
     return n;
   }
 
-  // ---------- drawings ----------
-  // A drawing is an SVG with math labels placed over it, in the units of its viewBox.
-  function canvas(id, width, height, label) {
-    const box = html("div", { className: "canvas" });
-    const svg = document.createElementNS(NS, "svg");
-    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
-    svg.setAttribute("role", "group");
-    svg.setAttribute("aria-label", label);
-    box.append(svg);
-    $(id).prepend(box);
-    const add = (tag, attrs, parent = svg) => {
-      const n = document.createElementNS(NS, tag);
-      for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
-      parent.append(n);
-      return n;
-    };
-    const api = {
-      box, svg, add,
-      line: (a, b, color, w = 2, extra = {}, parent) => add("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: color, "stroke-width": w, "stroke-linecap": "round", ...extra }, parent),
-      arrow(a, b, color, w = 3, extra = {}, parent) {
-        const dx = b[0] - a[0], dy = b[1] - a[1], n = Math.hypot(dx, dy) || 1;
-        const s = 3.2 * w, ux = dx / n, uy = dy / n, base = [b[0] - ux * s, b[1] - uy * s];
-        const g = add("g", {}, parent);
-        api.line(a, base, color, w, { "stroke-linecap": "butt", ...extra }, g);
-        add("path", { d: `M${b[0]} ${b[1]}L${base[0] - uy * s * 0.5} ${base[1] + ux * s * 0.5}L${base[0] + uy * s * 0.5} ${base[1] - ux * s * 0.5}Z`, fill: color }, g);
-        return g;
-      },
-      text(x, y, words, className = "", anchor = "middle") {
-        const n = add("text", { x, y, class: className, "text-anchor": anchor });
-        n.textContent = words;
-        return n;
-      },
-      math(x, y, tex) {
-        const span = html("span", { className: "mathlabel" });
-        span.innerHTML = MATH.labels[tex];
-        span.style.left = `${(100 * x) / width}%`;
-        span.style.top = `${(100 * y) / height}%`;
-        box.append(span);
-        return span;
-      },
-    };
-    return api;
+  // ---------- plots ----------
+  // Data of results/talk.json, written by experiments/talk.py.
+  function residualPlot() {
+    const { true: real, learned, dt } = TALK.residual;
+    const points = real.map((v, i) => ({ t: i * dt, real: v, learned: learned[i] }));
+    const series = [{ field: "real", color: "--residual", name: "missing" }, { field: "learned", color: "--learned", name: "learned", dash: true }];
+    Charts.timeChart($("plot-residual"), { points, series, unit: "m/s²", window: 8, now: 8, floor: 0.1, label: "Missing acceleration along x, and what the network learned" });
   }
-
-  // Orthographic view of the real geometry: body axes to the page.
-  function camera(cx, cy, scale, azimuth = 0.52, elevation = 0.5) {
-    const ca = Math.cos(azimuth), sa = Math.sin(azimuth), ce = Math.cos(elevation), se = Math.sin(elevation);
-    return ([x, y, z]) => {
-      const right = -sa * x + ca * y, away = -ca * x - sa * y;
-      return [cx + scale * right, cy - scale * (se * away + ce * z)];
-    };
+  let learnedPart = "mo";
+  function pushPlot() {
+    const { dt } = TALK.push, points = TALK.push.true.map((v, i) => ({ t: 1 + i * dt, real: v, seen: TALK.push[learnedPart][i] }));
+    const series = [{ field: "real", color: "--real", name: "true push" }, { field: "seen", color: learnedPart === "mo" ? "--physics" : "--learned", name: learnedPart === "mo" ? "MO" : "NeMO", dash: true }];
+    Charts.timeChart($("plot-push"), { points, series, unit: "N", window: 9, now: 10, floor: 1, label: "True vertical push and the estimate of the wrench observer" });
   }
-  const plus = (a, b, s = 1) => a.map((v, i) => v + s * b[i]);
-  const turn = (R, v) => R.map((row) => row[0] * v[0] + row[1] * v[1] + row[2] * v[2]);
-  const LEVEL = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-
-  // Position and thrust axis of each rotor in the body frame, from the allocation of the simulator.
-  function rotors(params) {
-    const G = Hexa.allocation(params);
-    return Array.from({ length: 6 }, (_, i) => ({
-      position: [params.arm * Math.cos((i * Math.PI) / 3), params.arm * Math.sin((i * Math.PI) / 3), 0],
-      axis: [G[0][i], G[1][i], G[2][i]],
-    }));
-  }
-  function disc(position, axis, radius) {
-    const n = axis, helper = Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
-    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-    const unit = (a) => a.map((v) => v / Math.hypot(...a));
-    const e = unit(cross(n, helper)), f = cross(n, e);
-    return Array.from({ length: 40 }, (_, k) => {
-      const t = (k * Math.PI) / 20;
-      return plus(plus(position, e, radius * Math.cos(t)), f, radius * Math.sin(t));
-    });
-  }
-  const path = (points) => "M" + points.map((p) => p.map((v) => v.toFixed(1)).join(" ")).join("L") + "Z";
-
-  function drawDrone(c, view, params, R = LEVEL, parent) {
-    const group = c.add("g", {}, parent);
-    const parts = rotors(params);
-    const at = (v) => view(turn(R, v));
-    for (const r of parts) c.line(at([0, 0, 0]), at(r.position), "var(--ink-2)", 5, {}, group);
-    c.add("path", { d: path(disc([0, 0, 0.02], [0, 0, 1], 0.1).map(at)), fill: "var(--ink)" }, group);
-    const discs = parts.map((r) => c.add("path", { d: path(disc(plus(r.position, r.axis, 0.03), r.axis, 0.135).map(at)), fill: "var(--real)", "fill-opacity": 0.22, stroke: "var(--real)", "stroke-width": 1.5 }, group));
-    return { group, parts, discs, at };
-  }
-
-  function problemFigure(params) {
-    const c = canvas("fig-problem", 560, 430, "Two cases. Above: somebody pushes the drone, and the classical observer reports the push plus a phantom push caused by the error of the model. Below: nobody pushes, and it still reports the phantom push.");
-    const row = (y, title, pushed) => {
-      c.text(24, y - 74, title, "strong", "start");
-      drawDrone(c, camera(150, y + 8, 150), params);
-      const scale = 92;
-      if (pushed) {
-        c.arrow([18, y + 6], [66, y + 6], "var(--real)", 6);
-        c.text(42, y + 34, "push", "soft");
-      }
-      c.text(270, y - 22, "The wrench observer reports", "soft", "start");
-      const from = 270;
-      if (pushed) c.arrow([from, y + 6], [from + scale, y + 6], "var(--real)", 7);
-      const start = pushed ? from + scale + 4 : from;
-      c.arrow([start, y + 6], [start + 72, y + 6], "var(--residual)", 7, { "stroke-dasharray": "7 5" });
-      if (pushed) c.text(from + scale / 2, y + 34, "push");
-      c.text(start + 36, y + 34, "phantom");
-      return start + 72;
-    };
-    row(104, "Somebody pushes", true);
-    c.line([24, 206], [536, 206], "var(--line)", 1);
-    row(300, "Nobody pushes", false);
-    c.text(270, 374, "There is no force here,", "strong", "start");
-    c.text(270, 400, "only a wrong model.", "", "start");
+  function plots() {
+    // Drawn again whenever the box changes size, so that lines and text keep their thickness.
+    const watch = new ResizeObserver((entries) => entries.forEach((e) => (e.target.id === "plot-push" ? pushPlot : residualPlot)()));
+    watch.observe($("plot-residual"));
+    watch.observe($("plot-push"));
+    $("diagram-observer").addEventListener("diagramswitch", (e) => { learnedPart = e.detail; pushPlot(); });
   }
 
   // ---------- six rotors: the switch, and the numbers in the notes ----------
@@ -300,18 +209,33 @@ const Explainer = (() => {
   }
 
   function start(params) {
-    problemFigure(params);
+    Drawing.problem($("fig-problem"), MATH, STILLS);
     Drawing.frames($("fig-frames"), MATH, STILLS);
     Drawing.rotor($("fig-rotor"), MATH, STILLS);
     allocationFigure(params, 0.0203);
     Drawing.freebody($("fig-newton"), MATH, STILLS, { thrusts: false });
     Drawing.freebody($("fig-model"), MATH, STILLS, { thrusts: true });
+    Drawing.paths($("fig-reality"), MATH, STILLS, TALK, { knode: false });
+    Drawing.paths($("fig-knode"), MATH, STILLS, TALK, { knode: true });
+    Drawing.data($("fig-data"), MATH, STILLS);
     document.querySelectorAll(".terms").forEach(terms);
+    // In a talk the vectors of the model appear together with their terms.
+    for (const n of document.querySelectorAll("#fig-model [data-term]")) {
+      const term = { actuation: "thrust", omega: "gyro" }[n.dataset.term] || n.dataset.term;
+      const step = document.querySelector(`#eq-full [data-term="${term}"]`)?.dataset.step;
+      if (step) n.dataset.step = step;
+    }
     definitions();
     key();
     navigation();
     theme();
-    if (typeof Diagram !== "undefined") Diagram.create($("diagram"), DIAGRAM, MATH, { view: "training" });
+    const diagrams = {};
+    for (const view of ["training", "flight", "observer"]) diagrams[view] = Diagram.create($(`diagram-${view}`), DIAGRAM, MATH, { view });
+    plots();
+    Talk.start({
+      allocation: (parallel) => document.querySelectorAll("#allocation input[name=tilt]")[parallel ? 1 : 0].click(),
+      observer: (learned) => diagrams.observer.setSwitch(learned ? "nemo" : "mo"),
+    });
   }
   return { start };
 })();

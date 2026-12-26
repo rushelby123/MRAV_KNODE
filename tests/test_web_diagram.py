@@ -12,9 +12,19 @@ import pytest
 EXPLAINER = Path(__file__).parents[1] / "web" / "explainer"
 DATA = json.loads((EXPLAINER / "diagram.json").read_text())
 SYMBOLS = json.loads((EXPLAINER / "content.json").read_text())["symbols"]
-# "reality" and "learning" are still to be written: the page links only to sections that exist.
-SECTIONS = {"physics-model", "reality", "network", "knode", "architecture"}
-STATUS = {"measured", "estimated", "predicted", "commanded", "unknown", "training"}
+# The screens of the page: a block links to the one that explains it, if it is there.
+SECTIONS = {
+    "data",
+    "training",
+    "flight",
+    "observer",
+    "physics-model",
+    "reality",
+    "network",
+    "knode",
+}
+STATUS = {"measured", "estimated", "predicted", "observed", "commanded", "unknown"}
+STATUS |= {"optional", "training"}
 KINDS = {"block", "integrator", "store", "mux", "sum", "gain", "switch"}
 # viewBox of the wide training view before the revision (commit f79741b).
 OLD_WIDTH, OLD_HEIGHT = 1000, 540
@@ -22,7 +32,7 @@ OLD_WIDTH, OLD_HEIGHT = 1000, 540
 TRUE = r"@(x|v|R|u|gamma|gammai)\b"
 WRENCH = r"@(we|fe|taue)\b"
 
-VIEWS = list(DATA["views"])
+VIEWS = ["training", "flight", "observer"]
 LAYOUTS = [(v, name) for v in VIEWS for name in ("wide", "tall")]
 
 
@@ -78,7 +88,7 @@ def test_wires_connect_blocks_and_are_described(view):
         for key in ("tex", "meaning", "unit"):
             assert wire[key].strip(), (wire["id"], key)
         assert wire["status"] in STATUS, wire["id"]
-        assert wire["style"] in {"signal", "gradient"}, wire["id"]
+        assert wire["style"] in {"signal", "gradient", "dashed"}, wire["id"]
 
 
 @pytest.mark.parametrize("view", VIEWS)
@@ -93,6 +103,7 @@ def test_blocks_order_and_symbols(view):
         assert block["where"] in {"world", "software"}
         assert block["color"] in {"real", "physics", "learned", "none"}
         assert block["section"] in SECTIONS
+    assert list(DATA["views"]) == VIEWS
     for item in data["blocks"] + data["wires"]:
         for name in re.findall(r"@([a-zA-Z]+\d?)", json.dumps(item)):
             assert name in SYMBOLS, (item["id"], name)
@@ -110,8 +121,9 @@ def test_geometry(view, name):
     for key, wire in wires(view).items():
         geometry = layout["wires"][key]
         points = geometry["points"]
-        # Every wire is labelled; the two branches of the signal bar need no label.
-        assert "label" in geometry or wire["from"] == "bus", key
+        # Every wire is labelled, unless the block it leaves already says what it carries: the
+        # signal bar, the model terms and the switch.
+        assert "label" in geometry or wire["from"] in {"bus", "bar", "terms", "switch"}, key
         assert "sign" in geometry or "sign" not in wire, key
         if "words" in wire:
             assert geometry["show"] in {"words", "both", "stack"}, f"{key}: words not drawn"
@@ -122,6 +134,13 @@ def test_geometry(view, name):
             assert (ax == bx) != (ay == by), f"{key}: not horizontal or vertical"
         assert on_border(points[0], layout["blocks"][wire["from"]]), f"{key}: start"
         assert on_border(points[-1], layout["blocks"][wire["to"]]), f"{key}: end"
+        for point, end in ((points[0], wire["from"]), (points[-1], wire["to"])):
+            at = layout["blocks"][end]
+            if blocks(view)[end]["kind"] in ("gain", "switch"):
+                # A triangle or a contact is touched only in the middle of a side.
+                x0, y0, x1, y1 = box(at)
+                down = at.get("dir") == "down"
+                assert point[0 if down else 1] == (x0 + x1 if down else y0 + y1) / 2, key
         for block, at in layout["blocks"].items():
             for segment in segments(points):
                 assert not enters(segment, at), f"{key} crosses {block}"
@@ -179,53 +198,141 @@ def test_comparison_is_between_flight_and_prediction():
         assert re.search(r"@(xbar|vbar)\b.* - @(xhat|vhat)\b", item["tex"]), item["id"]
 
 
-def test_the_true_state_never_enters_the_software():
-    b = blocks("training")
-    for wire in wires("training").values():
+@pytest.mark.parametrize("view", VIEWS)
+def test_the_true_state_never_enters_the_software(view):
+    b = blocks(view)
+    for wire in wires(view).values():
         if b[wire["to"]]["where"] == "software":
-            assert not re.search(TRUE, wire["tex"] + wire.get("label", {}).get("tex", "")), wire
+            tex = wire["tex"] + wire.get("label", {}).get("tex", "")
+            assert not re.search(TRUE, tex), wire["id"]
     for block in b.values():
         if block["where"] == "software":
-            assert not re.search(TRUE, block.get("tex", "")), block["id"]
+            drawn = [line.get("tex", "") for line in block.get("lines", [])]
+            assert not re.search(TRUE, " ".join([block.get("tex", ""), *drawn])), block["id"]
 
 
-def test_external_wrench_never_enters_the_software():
-    # Training flights have no push: w_e shows up only as "= 0" at the drone, never as a signal.
-    for wire in wires("training").values():
-        assert not re.search(WRENCH, wire["tex"]), wire["id"]
-    b = blocks("training")
-    assert r"@we = \mathbf{0}" in [line.get("tex") for line in b["drone"]["lines"]]
-    assert any(line.get("text") == "nobody pushes" for line in b["drone"]["lines"])
+@pytest.mark.parametrize("view", VIEWS)
+def test_external_wrench_enters_only_the_real_drone(view):
+    b = blocks(view)
+    for wire in wires(view).values():
+        if re.search(WRENCH, wire["tex"]):
+            assert (wire["from"], wire["to"]) == ("push", "drone"), wire["id"]
+            assert b["drone"]["where"] == "world" and wire["status"] == "unknown"
     for block in b.values():
-        if block["id"] != "drone":
+        if block["where"] == "software":
             assert not re.search(WRENCH, json.dumps(block)), block["id"]
 
 
-def test_estimator_says_it_is_assumed_perfect():
-    estimator = blocks("training")["estimator"]
+def test_training_flights_have_no_push():
+    drone = blocks("training")["drone"]
+    assert r"@we = \mathbf{0}" in [line.get("tex") for line in drone["lines"]]
+    assert any(line.get("text") == "nobody pushes" for line in drone["lines"])
+
+
+@pytest.mark.parametrize("view", VIEWS)
+def test_estimator_says_it_is_assumed_perfect(view):
+    estimator = blocks(view)["estimator"]
     assert estimator["dashed"]
-    assert "assumed perfect here" in " ".join(line["text"] for line in estimator["lines"])
+    assert "assumed perfect here" in " ".join(line.get("text", "") for line in estimator["lines"])
     assert "assumed perfect here" in estimator["ref"]  # wherever another block mentions it
     assert "no sensor model and no EKF" in estimator["role"]
+
+
+def test_observer_is_never_named_alone():
+    keys = {"title", "name", "role", "meaning", "words", "ref", "text"}
+
+    def texts(value, key=""):
+        if isinstance(value, dict):
+            return [t for k, v in value.items() for t in texts(v, k)]
+        if isinstance(value, list):
+            return [t for v in value for t in texts(v, key)]
+        return [value] if key in keys and isinstance(value, str) else []
+
+    code = (EXPLAINER / "diagram.js").read_text()
+    shown = re.findall(r'"([^"\n]*observer[^"\n]*)"', code, flags=re.I)
+    for text in texts(DATA["views"]) + shown:
+        assert not re.search(r"(?<!wrench )observer", text, flags=re.I), text
+
+
+def test_flight_software_reads_estimates_only():
+    b, w = blocks("flight"), wires("flight")
+    into_software = [x for x in w.values() if b[x["to"]]["where"] == "software"]
+    crossing = {x["id"] for x in into_software if b[x["from"]]["where"] == "world"}
+    assert crossing == {"sensors", "speeds"}  # through the two measurement blocks
+    assert {w[k]["to"] for k in crossing} == {"estimator", "thrust"}
+    assert sorted(x["from"] for x in w.values() if x["to"] == "observer") == ["estimator", "thrust"]
+    assert [x["from"] for x in w.values() if x["to"] == "drone"] == ["controller", "push"]
+    assert (w["possible"]["status"], w["possible"]["style"]) == ("optional", "dashed")
+    assert r"@fhat = @ftilde + @phitheta" in [line["tex"] for line in b["observer"]["lines"]]
+
+
+def test_observer_signs():
+    b, w = blocks("observer"), wires("observer")
+
+    def into(block):
+        return {x["from"]: x.get("sign") for x in w.values() if x["to"] == block}
+
+    # rho = M vbar; wehat = K_I (rho - rhohat)
+    assert into("mass") == {"estimator": None} and "@rho := @M\\,@vbar" == b["mass"]["tex"]
+    assert into("minus") == {"mass": "+", "integrator": "-"}
+    assert into("gain") == {"minus": None} and into("output") == {"gain": None}
+    # rhohat' = -h + G gammabar + wehat + [M phitheta]
+    assert into("forces") == {"terms": "+", "gain": "+", "switch": "+"}
+    assert into("integrator") == {"forces": None}
+    assert w["known"]["tex"] == r"-@h(@vbar) + @G(@Rbar)\,@gammabar"
+    assert [b[k]["lines"][0].get("text") for k in ("integrator",)] == ["1/s"]
+
+
+def test_the_switch_cuts_the_learned_branch_only():
+    b, w = blocks("observer"), wires("observer")
+    assert b["switch"]["initial"] == "mo"
+    off = {k for k, x in (b | w).items() if x.get("branch") == "nemo"}
+    assert off == {"bar_phi", "phitheta", "learned_acc", "massnet", "learned_force", "switched"}
+    # Every path from the network to the model goes through the switch.
+    assert [x["to"] for x in w.values() if x["from"] == "phitheta"] == ["massnet"]
+    assert [x["to"] for x in w.values() if x["from"] == "massnet"] == ["switch"]
+    for layout in ("wide", "tall"):
+        assert "words" in DATA["views"]["observer"]["layouts"][layout]["blocks"]["switch"]
+    code = (EXPLAINER / "diagram.js").read_text()
+    for text in ("MO: without the learned part", "NeMO: with it", "diagramswitch", "diagramdrawn"):
+        assert text in code
+
+
+@pytest.mark.parametrize("view", VIEWS)
+def test_steps(view):
+    data = DATA["views"][view]
+    b = blocks(view)
+    items = data["blocks"] + data["wires"] + data["regions"]
+    steps = {item["step"] for item in items}
+    assert steps == set(range(1, max(steps) + 1)) and 3 <= max(steps) <= 6
+    for wire in data["wires"]:
+        assert wire["step"] >= max(b[wire["from"]]["step"], b[wire["to"]]["step"]), wire["id"]
+    # Each step adds something that is drawn.
+    assert {w["step"] for w in data["wires"]} == steps
 
 
 def test_lines_are_thin_at_rest():
     css = re.sub(r"/\*.*?\*/", "", (EXPLAINER / "diagram.css").read_text(), flags=re.S)
     at_rest = []
     for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
-        active = re.search(r":hover|:focus|\.dg-selected", selector)
-        # .dg-hit is the invisible area that receives the pointer, or the focus halo.
+        # .dg-hit is the invisible area that receives the pointer, or the halo of the focus.
         if ".dg-hit" in selector:
             continue
         for width in re.findall(r"stroke-width:\s*([\d.]+)", body):
-            if active:
-                assert float(width) <= 2, selector
-            else:
+            assert float(width) <= 1.5, selector
+            if not re.search(r":hover|:focus|\.dg-selected", selector):
                 at_rest.append(float(width))
-    assert at_rest and max(at_rest) <= 1.25
+    assert at_rest and max(at_rest) <= 1
     # Widths in px, whatever the size of the drawing, and none set by the drawing code.
     assert css.count("vector-effect: non-scaling-stroke") >= 2
-    assert "stroke-width" not in (EXPLAINER / "diagram.js").read_text()
+    code = (EXPLAINER / "diagram.js").read_text()
+    assert "stroke-width" not in code and '"dg-hit hit"' in code
+
+
+@pytest.mark.parametrize("view", VIEWS)
+def test_wide_layout_suits_a_screen(view):
+    width, height = DATA["views"][view]["layouts"]["wide"]["viewBox"]
+    assert width == 1160 and height <= 480
 
 
 def test_training_view_is_less_tall():

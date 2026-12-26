@@ -1,18 +1,13 @@
-<section id="problem" class="chapter first">
-  <div class="cols">
-    <div class="text">
-      <h1>A drone can feel a push without a force sensor, if its model is right</h1>
-      <p class="paper"><a href="https://arxiv.org/abs/2504.08156">External-Wrench Estimation for Aerial Robots Exploiting a Learned Model</a>. Ayham Alharbat*, Gabriele Ruscelli*, Roberto Diversi, Abeje Mersha. ICUAS 2025. <span class="nowrap">* Equal contribution.</span></p>
-      <p class="links"><a href="https://arxiv.org/abs/2504.08156">Paper</a> <a href="https://github.com/rushelby123/MRAV_KNODE">Code</a> <a href="https://youtu.be/ag-tFXD3h_o">Video</a> <a href="#simulator">Skip to the simulator</a></p>
-      <p>A flying robot that touches things needs to know the force acting on it. Usually it has no force sensor.</p>
-      <p>It can estimate that force from its motion: a model says how the drone should move, and the difference must come from outside.</p>
-      <p>But the model is imperfect, so <b>its errors look like forces that do not exist</b>. The paper learns those errors with a small neural network and removes them.</p>
-    </div>
-    <figure class="drawing" id="fig-problem">
-      <figcaption>On three simulated flights where nobody pushes, the classical wrench observer reports {{mo_free}}&nbsp;N. With the learned model it reports {{nemo_free}}&nbsp;N, {{removed}}% less.</figcaption>
-    </figure>
-  </div>
-  <details class="notes"><summary>About these numbers</summary><p>Root mean squares on free flights 1 to 3 of the thesis data, without sensor noise. Those flights use rotor thrusts beyond what a real rotor could give.</p></details>
+<section id="problem" class="screen">
+  <h1>External-wrench estimation with a learned model</h1>
+  <p class="one">A wrong model feels forces that do not exist.</p>
+  <figure class="drawing" id="fig-problem"></figure>
+  <p class="links"><a href="https://arxiv.org/abs/2504.08156">Paper</a> <a href="https://github.com/rushelby123/MRAV_KNODE">Code</a> <a href="https://youtu.be/ag-tFXD3h_o">Video</a> <a href="#simulator">Simulator</a></p>
+  <details class="notes"><summary>Notes</summary>
+    <p>A flying robot that touches things needs to know the force acting on it, and usually has no force sensor. It can estimate the force from its motion: a model says how the drone should move, and the difference must come from outside. The errors of the model end up in that difference too.</p>
+    <p>On three simulated flights where nobody pushes, the classical wrench observer reports {{mo_free}}&nbsp;N. With the learned model it reports {{nemo_free}}&nbsp;N, {{removed}}% less. Root mean squares on free flights 1 to 3 of the thesis data, without sensor noise. Those flights use rotor thrusts beyond what a real rotor could give.</p>
+    <p><b>External-Wrench Estimation for Aerial Robots Exploiting a Learned Model.</b> Ayham Alharbat*, Gabriele Ruscelli*, Roberto Diversi, Abeje Mersha. ICUAS 2025. * Equal contribution.</p>
+  </details>
 </section>
 
 <section id="frames" class="screen">
@@ -66,11 +61,11 @@
   <h2>The model</h2>
   <p class="one">This is everything the physics knows.</p>
   <eq id="ftilde" class="small"></eq>
-  <eq id="full" class="star"></eq>
+  <div class="fullbox" data-step="2"><eq id="full" class="star"></eq></div>
   <p class="origin" id="origin" aria-live="polite">Select a term to see it on the drone.</p>
   <figure class="drawing" id="fig-model"></figure>
-  <div class="pair aside"><p>What we believe: $@m,\ @J,\ @cf,\ @cd$ and the geometry.</p><p>The tilde marks the model, not an error.</p></div>
-  <eq id="turning" class="small"></eq>
+  <div class="pair aside" data-step="6"><p>What we believe: $@m,\ @J,\ @cf,\ @cd$ and the geometry.</p><p>The tilde marks the model, not an error.</p></div>
+  <div data-step="6"><eq id="turning" class="small"></eq></div>
   <details class="notes"><summary>Notes</summary>
     <p>The upper row is an acceleration in the world frame, the lower row an angular acceleration in the body frame. The thrusts follow from the rotor speeds, $@gammai = @cf\lvert @Omega\rvert @Omega$.</p>
     <sources of="ftilde full compact inertia turning"></sources>
@@ -81,57 +76,88 @@
   <h2>Reality</h2>
   <p class="one">The real drone does something more.</p>
   <eq id="reality" class="star"></eq>
-  <details class="notes"><summary>Notes</summary><sources of="reality"></sources></details>
+  <figure class="drawing" id="fig-reality"></figure>
+  <div class="pair aside"><p><b>Wrong numbers:</b> mass, inertia, geometry</p><p><b>Missing physics:</b> drag, battery, motor lag</p></div>
+  <p class="tag">Simulated, first {{horizon}} s, errors {{setup}}</p>
+  <details class="notes"><summary>Notes</summary>
+    <p>Test flight {{path_flight}} of the thesis data, from {{path_start}} s. Same start and same thrusts for both. $@phi$ is a missing acceleration: the gap of {{gap_physics}} cm is what it builds up; over {{windows}} stretches of test flight the median is {{median_physics}} cm.</p>
+    <p>In this flight almost all of the residual comes from wrong numbers: mass, inertia, arm, tilt and rotor coefficients. The labels name what a real drone would add; the simulator below can switch those effects on.</p>
+    <p>A steady wind present during training would be learned as residual. One that appears later would be reported as a push.</p>
+    <sources of="reality"></sources>
+  </details>
 </section>
 
 <section id="network" class="screen coloured">
   <h2>The network</h2>
   <p class="one">A small network learns the missing part.</p>
   <eq id="network" class="star"></eq>
-  <details class="notes"><summary>Notes</summary><sources of="network split"></sources></details>
+  <figure class="drawing chart"><div class="plot" id="plot-residual"></div></figure>
+  <p class="tag">Simulated, test flight {{residual_flight}}, thesis network, errors {{setup}}</p>
+  <details class="notes"><summary>Notes</summary>
+    <p>The curve is the first of the six components: the missing acceleration along the world x axis. For the three linear components the network leaves {{left_linear}} m/s² of the {{missing_linear}} m/s² that were missing.</p>
+    <p><b>Rotation is harder.</b> There {{missing_angular}} rad/s² were missing, and the error with the network is {{left_angular}} rad/s². Root mean squares on this flight, measured from the recording one sample at a time.</p>
+    <p>The thesis network has three hidden layers for each branch and also reads the external wrench, which is zero here. The paper describes one hidden layer of 64 units.</p>
+    <sources of="network split onestep"></sources>
+  </details>
 </section>
 
 <section id="knode" class="screen coloured">
   <h2>The KNODE model</h2>
   <p class="one">Physics plus what we learned.</p>
   <eq id="knode" class="star"></eq>
-  <eq id="hybrid"></eq>
-  <details class="notes"><summary>Notes</summary><sources of="knode hybrid"></sources></details>
+  <figure class="drawing" id="fig-knode"></figure>
+  <eq id="hybrid" class="small"></eq>
+  <p class="tag">Simulated, same flight as before</p>
+  <details class="notes"><summary>Notes</summary>
+    <p>After {{horizon}} s the KNODE model is {{gap_knode}} cm from the real drone, the physics model {{gap_physics}} cm. Over {{windows}} stretches of test flight the medians are {{median_knode}} and {{median_physics}} cm. Almost all of the error that remains comes from the rotation, where the network is less exact.</p>
+    <sources of="knode hybrid"></sources>
+  </details>
 </section>
 
-<section id="architecture" class="chapter">
-  <h2>How the network learns</h2>
-  <p class="lead">After this section you know which signals come from the drone, which come from the model, and what the network does with the difference.</p>
+<section id="data" class="screen coloured">
+  <h2>Where the data come from</h2>
+  <p class="one">We never see the state, we estimate it.</p>
+  <figure class="drawing" id="fig-data"></figure>
+  <eq id="estimated"></eq>
+  <details class="notes"><summary>Notes</summary>
+    <p>$@x$ is what the drone really does, $@xbar$ what the sensors tell us, $@xhat$ what the model predicts. A hat always means predicted or estimated by a model; only $@zW$ and $@zA$ are different, they are unit vectors.</p>
+    <p>A state estimator, often an extended Kalman filter (EKF), predicts the state, compares it with the sensors and corrects it, weighing the two by their uncertainty. Typical sensors: gyroscope for angular velocity, accelerometer for specific force (acceleration without gravity), camera, motion capture or GNSS for position, motor controllers for $@Omega$.</p>
+    <p><b>Here the state estimator is assumed perfect.</b> The paper's simulations and this simulator have no sensor model and no EKF, so $@xbar = @x$. The recorded flights come from the simulator.</p>
+    <p>Two different things: the state estimator answers "how is the drone moving?", the wrench observer "what is pushing it?".</p>
+    <p>A trap for a real drone: if the state estimator predicts velocity with the same model $@ftilde$, the error of that model can enter $@vbar$ and hide part of the residual. A common choice is an estimator driven by the inertial sensors, which needs neither thrust nor mass. Its errors and delays still stay in $@vbar$, and the network cannot tell them from missing physics.</p>
+    <sources of="estimated reconstructed state"></sources>
+  </details>
+</section>
 
-  <div class="cols">
-    <div class="text">
-      <h3>Measurements are not the state</h3>
-      <p>No sensor gives the velocity of a drone directly. A <b>state estimator</b>, often an extended Kalman filter (EKF), rebuilds the state $@xbar$ from the raw measurements $@y$. It predicts the state, compares it with the sensors, and corrects it, weighing the two by their uncertainty.</p>
-      <p>The rotor thrusts are rebuilt too, from the measured rotor speeds:</p>
-      <eq id="reconstructed"></eq>
-      <p>The paper assumes that both are accurate:</p>
-      <eq id="estimated"></eq>
-      <p class="aside"><b>Here the state estimator is assumed perfect.</b> The paper's simulations and this simulator have no sensor model and no EKF, so $@xbar = @x$.</p>
-      <details class="notes"><summary>Notes</summary><sources of="reconstructed estimated"></sources></details>
-    </div>
-    <div class="text">
-      <h3>Two different observers</h3>
-      <table class="marks">
-        <tbody>
-          <tr><td>State estimator</td><td>How is the drone moving?</td></tr>
-          <tr><td>Wrench observer</td><td>What is pushing it?</td></tr>
-        </tbody>
-      </table>
-      <details class="notes"><summary>Which sensor gives what</summary><ul>
-        <li><b>Gyroscope:</b> angular velocity.</li>
-        <li><b>Accelerometer:</b> specific force, that is acceleration without gravity.</li>
-        <li><b>Camera, motion capture or GNSS:</b> position.</li>
-        <li><b>Rotor speed sensors or motor controllers:</b> $@Omega$.</li>
-      </ul><p>These are typical examples. Attitude and linear velocity come from combining them.</p></details>
-      <details class="notes"><summary>A trap for a real drone</summary><p>If the state estimator predicts velocity with the same model $@ftilde$, the error of that model can enter $@vbar$ and hide part of the residual. A common choice is an estimator driven by the inertial sensors, which needs neither thrust nor mass.</p><p>Errors and delays of the estimator also stay in $@vbar$. The network cannot tell them from missing physics.</p></details>
-    </div>
-  </div>
+<section id="training" class="screen wide coloured">
+  <h2>Training</h2>
+  <p class="one">The error teaches the network.</p>
+  <figure class="drawing diagram-host"><div id="diagram-training"></div></figure>
+  <details class="notes"><summary>Notes</summary>
+    <p>Flight data come from the real drone, predictions come from the model, and their difference teaches the network. Select a block or a wire of the diagram for its meaning.</p>
+    <sources of="predict loss"></sources>
+  </details>
+</section>
 
-  <h3 class="after">Training, as a block diagram</h3>
-  <div id="diagram" class="coloured"></div>
+<section id="flight" class="screen wide coloured">
+  <h2>In flight</h2>
+  <p class="one">Everything running on the drone.</p>
+  <figure class="drawing diagram-host"><div id="diagram-flight"></div></figure>
+  <details class="notes"><summary>Notes</summary>
+    <p>The network no longer changes. The wrench observer uses the same KNODE model that was trained, and gives the controller an estimate of the push. The push itself enters only the real drone: no software reads it.</p>
+    <p>The state estimator is assumed perfect here.</p>
+  </details>
+</section>
+
+<section id="observer" class="screen wide coloured">
+  <h2>The wrench observer</h2>
+  <p class="one">Add the learned part, and the phantom goes away.</p>
+  <figure class="drawing diagram-host"><div id="diagram-observer"></div></figure>
+  <figure class="drawing chart low" data-step="5"><div class="plot" id="plot-push"></div></figure>
+  <p class="tag" data-step="5">Simulated, test flight {{push_flight}}, vertical force</p>
+  <details class="notes"><summary>Notes</summary>
+    <p>MO is the classical momentum-based observer, NeMO the same with the learned part. On this flight the error of the force is {{mo_push}} N with MO and {{nemo_push}} N with NeMO: root mean squares after the first second, force only. Of the flights with a strong vertical push, it is the one closest to the median error of all seven. Part of what remains is delay, 10 ms with a gain of 100/s.</p>
+    <p>For the torque NeMO is not better than MO with this network.</p>
+    <sources of="momentum observer mo nemo"></sources>
+  </details>
 </section>

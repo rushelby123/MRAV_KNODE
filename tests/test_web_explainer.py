@@ -12,7 +12,8 @@ PAGE = (HERE.parent / "index.html").read_text()
 
 def test_the_rendered_math_is_up_to_date():
     """If this fails: cd web/explainer && node build.mjs, then uv run python web/build.py."""
-    names = ["content.json", "sections.html", "diagram.json", "../../results/observer.json"]
+    names = ["content.json", "sections.html", "diagram.json"]
+    names += ["../../results/observer.json", "../../results/talk.json"]
     text = "\0".join((HERE / n).read_text() for n in names)
     stamp = json.loads((HERE / "dist/math.json").read_text())["stamp"]
     assert hashlib.sha256(text.encode()).hexdigest()[:16] == stamp
@@ -90,7 +91,7 @@ def visible_words(html: str) -> int:
 
 def test_screens_are_shown_not_read():
     counts = {name: visible_words(body) for name, body in SCREEN.findall(HTML)}
-    assert len(counts) >= 8
+    assert len(counts) == 13
     assert max(counts.values()) <= 35, counts
     assert sum(counts.values()) <= 350, counts
 
@@ -106,7 +107,8 @@ def test_the_model_is_assembled_before_the_network_and_the_diagrams():
         "network",
         "knode",
     ]
-    at = [HTML.index(f'<section id="{name}"') for name in order] + [HTML.index('id="diagram"')]
+    at = [HTML.index(f'<section id="{name}"') for name in order]
+    at.append(HTML.index('id="diagram-training"'))
     assert at == sorted(at)
     # Every symbol of the written-out model was on an earlier screen.
     used = set(re.findall(r"@([a-zA-Z]+\d?)", CONTENT["equations"]["full"]["tex"]))

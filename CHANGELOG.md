@@ -18,5 +18,6 @@
 - Added the table of the wrench observers on the recorded flights (`experiments/observer.py`).
 - Page revision: light theme by default with an optional dark one, new palette with measured contrast, larger type, shared
   margins, a shorter experiments table, state estimation in the notation, and a redrawn training diagram.
-- Page as a companion to a talk, first part: one screen per idea, soft renders of the hexarotor, and the first-principles
-  model written out term by term, each term linked to its vector.
+- Page as a companion to a talk: fourteen screens with one idea each, soft renders of the hexarotor, the first-principles
+  model written out term by term, diagrams of training, flight and wrench observer built in steps, and a talk mode.
+- Added `experiments/talk.py`: predicted paths, residual and push estimates shown on the page.

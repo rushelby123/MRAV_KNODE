@@ -13,7 +13,17 @@ from knode_drone.hexarotor import HexaParams, allocation
 
 ROOT = Path(__file__).parents[1]
 HERE = ROOT / "web" / "explainer"
-STILLS = ("frames", "rotor", "allocation-tilted", "allocation-parallel", "freebody")
+STILLS = (
+    "problem",
+    "frames",
+    "rotor",
+    "allocation-tilted",
+    "allocation-parallel",
+    "freebody",
+    "paths",
+    "paths-knode",
+)
+TALK = json.loads((ROOT / "results" / "talk.json").read_text())
 
 needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
 
@@ -42,10 +52,29 @@ const read = (draw) => {
   return {
     widths: nodes.map((n) => n.attrs["stroke-width"]).filter(Boolean).map(Number),
     groups: nodes.map((n) => n.tag === "g" && n.attrs["data-term"]).filter(Boolean),
+    words: nodes.filter((n) => n.tag === "span" && n.textContent).map((n) => n.textContent),
     labels: nodes.filter((n) => n.tag === "span").map((n) => [n.innerHTML, n.attrs["data-term"]]),
+    // The paths of every term drawn at 1.5 px, as screen points. A term may have several groups.
+    lines: nodes.filter((n) => n.tag === "g" && n.attrs["data-term"]).reduce((found, g) => {
+      const wide = all(g).filter((n) => n.tag === "path" && n.attrs["stroke-width"] === "1.5");
+      const points = wide.map((n) => n.attrs.d.slice(1).split("L").map((p) => p.split(" ")));
+      found[g.attrs["data-term"]] = (found[g.attrs["data-term"]] ?? [])
+        .concat(points.map((p) => p.map((q) => q.map(parseFloat))));
+      return found;
+    }, {}),
   };
 };
 const m = Drawing.rotorModel();
+const talk = JSON.parse(process.argv[2]);
+const other = structuredClone(talk);
+other.paths.gap = { physics: 1.234, knode: 0.056 };
+const views = {};
+for (const name of ["paths", "paths-knode"]) {
+  const project = Drawing.view(Drawing.FIGURES[name].view);
+  views[name] = Object.fromEntries(["real", "physics", "knode"].map((k) =>
+    [k, project(talk.paths[k].at(-1))]));
+}
+const narrow = (h) => { h.clientWidth = 340; Drawing.data(h, math, stills); };
 console.log(JSON.stringify({
   rotors: Drawing.rotors(),
   matrix: Drawing.matrix(),
@@ -53,6 +82,9 @@ console.log(JSON.stringify({
   parallel: Drawing.example(false),
   state: Drawing.state(),
   rotor: m,
+  ends: views,
+  attitude: Drawing.fromQuaternion(talk.paths.end_attitude.physics),
+  other: read((h) => Drawing.paths(h, math, stills, other, { knode: true })).words,
   arc: Drawing.arc([0, 0, 0], [0, 0, 1], 1, 0, Math.PI / 2, 2),
   figures: {
     frames: read((h) => Drawing.frames(h, math, stills)),
@@ -61,6 +93,11 @@ console.log(JSON.stringify({
     parallel: read((h) => Drawing.allocation(h, math, stills).set({ tilted: false })),
     freebody: read((h) => Drawing.freebody(h, math, stills)),
     model: read((h) => Drawing.freebody(h, math, stills, { thrusts: true })),
+    problem: read((h) => Drawing.problem(h, math, stills)),
+    paths: read((h) => Drawing.paths(h, math, stills, talk)),
+    "paths-knode": read((h) => Drawing.paths(h, math, stills, talk, { knode: true })),
+    data: read((h) => Drawing.data(h, math, stills)),
+    "data-phone": read(narrow),
   },
 }));
 """
@@ -69,7 +106,10 @@ console.log(JSON.stringify({
 @pytest.fixture(scope="module")
 def drawn():
     out = subprocess.run(
-        ["node", "-e", SCRIPT, str(HERE / "drawing.js")], capture_output=True, text=True, check=True
+        ["node", "-e", SCRIPT, str(HERE / "drawing.js"), json.dumps(TALK)],
+        capture_output=True,
+        text=True,
+        check=True,
     )
     return json.loads(out.stdout)
 
@@ -147,6 +187,11 @@ TERMS = {
     "parallel": {"thrust", "actuation", "torque"},
     "freebody": {"gravity", "actuation", "push", "torque", "twist", "gyro", "omega"},
     "model": {"gravity", "actuation", "push", "torque", "twist", "gyro", "omega", "thrust"},
+    "problem": {"push", "phantom"},
+    "paths": {"real", "physics", "gap"},
+    "paths-knode": {"real", "physics", "knode", "gap"},
+    "data": {"true", "sensors", "estimator", "recorded", "predicted"},
+    "data-phone": {"true", "sensors", "estimator", "recorded", "predicted"},
 }
 
 
@@ -155,10 +200,40 @@ TERMS = {
 def test_figure(drawn, name):
     figure = drawn["figures"][name]
     assert set(figure["groups"]) == TERMS[name]
-    assert {term for _, term in figure["labels"]} == TERMS[name]
+    # Words that belong to no term (titles, "start") carry none.
+    assert {term for _, term in figure["labels"]} - {None} == TERMS[name]
     assert max(figure["widths"]) <= 1.5
     if name in ("tilted", "parallel", "model"):
         assert sum(term == "thrust" for _, term in figure["labels"]) == 6
+
+
+@needs_node
+@pytest.mark.parametrize("name,keys", [("paths", 2), ("paths-knode", 3)])
+def test_paths_end_at_the_data(drawn, name, keys):
+    lines = drawn["figures"][name]["lines"]
+    for key in ("real", "physics", "knode")[:keys]:
+        (path,) = lines[key]
+        assert len(path) == len(TALK["paths"][key])
+        np.testing.assert_allclose(path[-1], drawn["ends"][name][key], atol=0.01)
+
+
+@needs_node
+def test_gap_labels_come_from_the_data(drawn):
+    paths = TALK["paths"]
+    for key in ("physics", "knode"):
+        gap = np.linalg.norm(np.subtract(paths[key][-1], paths["real"][-1]))
+        assert paths["gap"][key] == pytest.approx(gap, abs=1e-3)
+        assert f"{round(100 * paths['gap'][key])} cm" in drawn["figures"]["paths-knode"]["words"]
+    assert {"123 cm", "6 cm"} <= set(drawn["other"])
+
+
+@needs_node
+def test_attitude_of_the_ghosts(drawn):
+    w, x, y, z = TALK["paths"]["end_attitude"]["physics"]
+    R = np.array(drawn["attitude"])
+    np.testing.assert_allclose(R @ R.T, np.eye(3), atol=1e-5)
+    np.testing.assert_allclose(R @ [x, y, z], [x, y, z], atol=1e-6)  # the axis stays
+    assert np.trace(R) == pytest.approx(4 * w * w - 1, abs=1e-5)
 
 
 def test_no_line_above_1_5_px():

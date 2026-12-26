@@ -12,37 +12,11 @@ html { scroll-behavior: smooth; scroll-padding-top: 64px; }
 .explain { font-size: 18px; line-height: 1.6; }
 .explain h1 { font-size: clamp(1.8rem, 3.2vw, 2.5rem); line-height: 1.18; letter-spacing: -.015em; white-space: normal; text-wrap: balance; margin-bottom: 18px; }
 .explain h2 { font-size: clamp(1.5rem, 2.4vw, 1.9rem); line-height: 1.25; letter-spacing: -.01em; }
-.explain h3 { font-size: 1.3rem; line-height: 1.35; margin-bottom: 12px; }
-.explain h3 span { color: var(--ink-2); font-weight: 400; margin-right: 6px; }
-.explain .cols + h3 { margin-top: 48px; }
-.explain h3.after { margin: 48px 0 16px; }
 .explain a, main a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; }
-.chapter { padding: 72px 0 24px; }
-.chapter.first { padding-top: 48px; }
 .explain p + p { margin-top: 16px; }
-.text, .lead { max-width: 31em; min-width: 0; }
-.lead { margin: 10px 0 32px; }
-.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px 72px; align-items: start; }
-.paper { font-size: 1rem; line-height: 1.5; color: var(--ink-2); }
 .explain .links { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 10px 0 26px; }
 .nowrap { white-space: nowrap; }
-.aside { border-left: 2px solid var(--ink); padding-left: 16px; margin: 22px 0 !important; }
 .drawing { margin: 0; min-width: 0; }
-.drawing figcaption { font-size: 1rem; line-height: 1.5; color: var(--ink-2); margin-top: 10px; max-width: 34em; }
-.canvas { position: relative; container-type: inline-size; }
-.canvas svg { display: block; width: 100%; height: auto; overflow: visible; }
-.canvas text { fill: var(--ink); font: 15px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-.canvas text.soft { fill: var(--ink-2); }
-.canvas text.strong { font-weight: 600; }
-@container (max-width: 430px) { .canvas text { font-size: 22px; } }
-.canvas .mathlabel { position: absolute; transform: translate(-50%, -50%); font-size: clamp(14px, 3.4cqw, 18px); line-height: 1; white-space: nowrap; }
-table.marks { border-collapse: collapse; width: 100%; font-size: 1em; }
-.marks th, .marks td { text-align: left; padding: 9px 0; }
-.marks td:first-child { white-space: nowrap; padding-right: 26px; width: 1%; }
-.marks tr:last-child td { border-bottom: 0; }
-.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 48px; margin-bottom: 28px; }
-.three .big { font-size: 1.7em; line-height: 1.3; }
-.three p + p { margin-top: 2px; }
 .notes { margin-top: 18px; font-size: 1rem; line-height: 1.55; }
 .notes summary { color: var(--ink-2); }
 .notes ul { margin: 8px 0 0; padding-left: 20px; }
@@ -60,13 +34,19 @@ table.marks { border-collapse: collapse; width: 100%; font-size: 1em; }
 .screen .eqbox .katex-display, .screen .eqbox .katex-display > .katex { text-align: center; }
 .screen .pair { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 72px; }
 .screen .pair .eq { max-width: 100%; }
-.screen .pair.aside { border: 0; padding: 0; color: var(--ink-2); font-size: 1rem; }
+.screen .pair.aside { color: var(--ink-2); font-size: .9em; }
 .screen .pair.aside p { margin: 0; }
 .screen .choice { margin: 0 auto 4px; }
 .eq.star .eqbox .katex-display > .katex { font-size: 1.45em; }
 .eq.small .eqbox .katex-display > .katex { font-size: 1.05em; }
 .eq.small { margin: 14px 0; }
-.origin { color: var(--ink-2); font-size: 1rem; }
+.origin { color: var(--ink-2); font-size: .9em; }
+.screen .links { justify-content: center; margin: 14px 0 0; font-size: 1em; }
+.tag { color: var(--ink-2); font-size: .9em; }
+.screen .chart { max-width: 760px; }
+.screen .plot { position: relative; height: 300px; text-align: left; }
+.screen .low .plot { height: 210px; }
+.screen.wide .diagram-host { max-width: none; text-align: left; }
 .screen .notes { text-align: left; max-width: 46rem; margin: 28px auto 0; }
 .notes .eqbox .katex-display > .katex { font-size: 1.05em; }
 .notes table { border-collapse: collapse; font-size: .95rem; font-variant-numeric: tabular-nums; margin: 10px 0; }
@@ -99,18 +79,49 @@ table.marks { border-collapse: collapse; width: 100%; font-size: 1em; }
 #key input { flex: 1; min-width: 0; }
 #key article { display: grid; grid-template-columns: 74px 1fr; gap: 4px 10px; padding: 11px 14px; border-bottom: 1px solid var(--line); }
 .choice { max-width: 340px; font-size: 1rem; }
-@media (max-width: 900px) {
-  .cols { grid-template-columns: minmax(0, 1fr); }
-  .chapter { padding: 48px 0 16px; }
-  .chapter.first { padding-top: 28px; }
-}
 @media (max-width: 600px) {
   .eq { margin: 18px 0; }
     .eqbox .katex-display > .katex { font-size: 1.12em; }
   .screen .eqbox .katex-display { text-align: left; width: max-content; margin: 0 auto; }
   .eq.star .eqbox .katex-display > .katex { font-size: 1.15em; }
-  .three { grid-template-columns: minmax(0, 1fr); }
 }
 #physics-model .drawing { max-width: 640px; }
 /* The hidden text for screen readers must not leak a line on the drawing. */
 .katex .katex-mathml { clip-path: inset(50%); }
+/* Talk mode: the current screen fills the window, and everything in it scales with the window. */
+.later { opacity: 0 !important; visibility: hidden; }
+#talkbar { position: fixed; right: 12px; bottom: 8px; z-index: 60; display: flex; align-items: center; gap: 4px; color: var(--ink-2); font-size: 15px; background: var(--page); border-radius: 6px; }
+@media (hover: hover) { #talkbar { opacity: .6; } }
+#talkbar[hidden] { display: none; }
+#talkbar:hover, #talkbar:focus-within { opacity: 1; }
+#talkbar button { border-color: transparent; background: none; color: inherit; padding: 4px 9px; }
+.talk { overflow: hidden; }
+.talk .nav, .talk .skip, .talk .screen:not(.now), .talk #simulator:not(.now), .talk .links, .talk footer { display: none; }
+.talk .explain { max-width: none; padding: 0; font-size: clamp(16px, min(2.6vh, 1.6vw), 34px); }
+.talk .screen.now { display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 1.2vh; width: 100vw; height: 100dvh; padding: 2.5vh 4vw 5vh; overflow: auto; }
+.talk .screen > * { margin-top: 0; margin-bottom: 0; flex: none; max-width: 100%; }
+.talk .screen h1, .talk .screen h2 { font-size: 1.75em; }
+.talk .screen .drawing { flex: 1 1 0; min-height: 200px; width: 100%; max-width: none; container-type: size; display: grid; place-items: center; }
+.talk .screen .drawing > .drawingbox { width: min(100cqw, 150cqh) !important; }
+.talk .screen .chart > .plot { width: min(100cqw, 230cqh); height: 100cqh; }
+.talk .screen .low { flex: .5 1 0; min-height: 130px; }
+.talk .diagram-host > div { width: 100cqw; height: 100cqh; }
+.talk .eq { margin: 0; }
+.talk .notes { display: none; }
+.talk .notes[open] { display: block; position: fixed; z-index: 55; inset: 0 0 0 auto; width: min(620px, 94vw); overflow: auto; background: var(--surface); border-left: 1px solid var(--line); padding: 24px 28px 60px; margin: 0; font-size: 17px; }
+.talk #simulator.now { height: 100dvh; overflow: auto; max-width: none; padding-top: 16px; }
+@media (min-width: 1000px) {
+  .talk #physics-model.now { display: grid; grid-template-columns: max-content minmax(0, 1fr); grid-template-rows: auto auto auto 1fr auto auto; justify-items: center; align-items: center; gap: 1vh 2vw; }
+  .talk #physics-model > * { grid-column: 1 / -1; }
+  .talk #physics-model > .fullbox { grid-area: 4 / 1; }
+  .talk #physics-model > .drawing { grid-area: 4 / 2; height: 100%; }
+  .talk #physics-model > .origin { display: none; }
+  .talk #physics-model .star .eqbox .katex-display > .katex { font-size: 1.3em; }
+}
+/* On a phone the figures keep their own height, and a long screen scrolls. */
+@media (max-width: 700px) {
+  .talk .screen .drawing { flex: none; min-height: 0; container-type: normal; display: block; }
+  .talk .screen .drawing > .drawingbox { width: 100% !important; }
+  .talk .diagram-host > div { width: 100%; height: auto; }
+  .talk .screen .chart > .plot { width: 100%; height: 260px; }
+}

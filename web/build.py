@@ -27,6 +27,7 @@ SCRIPTS = (
     "explainer/diagram.js",
     "explainer/drawing.js",
     "explainer/explainer.js",
+    "explainer/talk.js",
     "app.js",
 )
 # Used until a trained quadrotor model is shipped: its setup is then the default.
@@ -95,7 +96,12 @@ def explainer(page: str) -> str:
     for name, path in styles.items():
         page = page.replace(f"/*__{name}_CSS__*/", (here / path).read_text(), 1)
     page = page.replace("<!--__EXPLAINER__-->", (here / "dist/explainer.html").read_text(), 1)
-    for name, path in {"MATH": "dist/math.json", "DIAGRAM_DATA": "diagram.json"}.items():
+    data_files = {
+        "MATH": "dist/math.json",
+        "DIAGRAM_DATA": "diagram.json",
+        "TALK_DATA": "../../results/talk.json",
+    }
+    for name, path in data_files.items():
         data = json.dumps(json.loads((here / path).read_text()), separators=(",", ":"))
         page = page.replace(f"/*__{name}__*/null", data.replace("</", "<\\/"), 1)
     stills = {

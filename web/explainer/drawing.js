@@ -138,7 +138,7 @@ const Drawing = (() => {
       gamma,
       gravity: [0, 0, -WEIGHT], // world, N
       actuation: turn(R, w.slice(0, 3)), // world, N
-      push: scale(unit([-0.59, -0.81, 0]), 34), // world, N
+      push: scale(unit([0.59, 0.81, 0]), 34), // world, N
       torque: w.slice(3), // body, N m
       twist: [0, 0.9, 0], // body, N m
       gyro: scale(cross(omega, [J[0] * omega[0], J[1] * omega[1], J[2] * omega[2]]), -1), // body, N m
@@ -167,6 +167,15 @@ const Drawing = (() => {
     };
   }
 
+  // Body to world, from a quaternion w x y z.
+  function fromQuaternion([w, x, y, z]) {
+    return [
+      [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+      [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+      [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)],
+    ];
+  }
+
   // ---------- figures ----------
   const WIDTH = 600, HEIGHT = 400; // viewBox units, the same for all figures
   const POSE = { R: attitude(0.07, -0.09) };
@@ -178,6 +187,12 @@ const Drawing = (() => {
     "allocation-tilted": { view: { pixels: 410, centre: [292, 238] }, R: LEVEL },
     "allocation-parallel": { view: { pixels: 410, centre: [292, 238] }, R: LEVEL, tilt: 0 },
     freebody: { view: { pixels: 340, centre: [312, 188] }, R: state().R },
+    // Screen 1, also the drone of screen 10.
+    problem: { view: { pixels: 250, centre: [238, 138] }, R: LEVEL, width: 400, height: 330 },
+    // Screens 7 and 9: seen from the side (azimuth -90 deg), where the gaps of TALK.paths show
+    // best; `paths` names the drones at the ends.
+    paths: { view: { azimuth: -90 * DEG, elevation: 25 * DEG, distance: 5, target: [-1.17, 0, 0.12], pixels: 325, centre: [300, 204] }, paths: ["real", "physics"] },
+    "paths-knode": { view: { azimuth: -90 * DEG, elevation: 25 * DEG, distance: 5, target: [-1.17, 0, 0.12], pixels: 325, centre: [300, 204] }, paths: ["real", "physics", "knode"] },
   };
 
   const THIN = 1, MAIN = 1.5; // screen px: no line is ever thicker
@@ -193,21 +208,22 @@ const Drawing = (() => {
   const along = (a, b, t) => [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
 
   // A still with an SVG and the labels over it, in percent. math.labels holds pre-rendered KaTeX.
-  function figure(host, math, stills, label) {
+  function figure(host, math, stills, label, { width = WIDTH, height = HEIGHT, font = "clamp(14px, 2.3cqw, 26px)", image = [0, 0, width, height] } = {}) {
     const box = document.createElement("div");
     box.className = "drawingbox";
-    Object.assign(box.style, { position: "relative", width: "100%", aspectRatio: `${WIDTH} / ${HEIGHT}`, containerType: "inline-size" });
+    Object.assign(box.style, { position: "relative", width: "100%", aspectRatio: `${width} / ${height}`, containerType: "inline-size" });
     const img = document.createElement("img");
     img.alt = "";
-    Object.assign(img.style, { position: "absolute", left: "0", top: "0", width: "100%", height: "100%" });
-    box.append(img);
-    const svg = node("svg", { viewBox: `0 0 ${WIDTH} ${HEIGHT}`, role: "img", "aria-label": label }, box);
+    const percent = (v, of) => `${(100 * v) / of}%`;
+    Object.assign(img.style, { position: "absolute", left: percent(image[0], width), top: percent(image[1], height), width: percent(image[2], width), height: percent(image[3], height) });
+    if (stills) box.append(img);
+    const svg = node("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": label }, box);
     Object.assign(svg.style, { position: "absolute", left: "0", top: "0", width: "100%", height: "100%", overflow: "visible" });
     host.append(box);
     let spans = [];
 
     function clear(name) {
-      img.src = stills[name];
+      if (name) img.src = stills[name];
       while (svg.firstChild) svg.firstChild.remove();
       spans.forEach((s) => s.remove());
       spans = [];
@@ -241,28 +257,31 @@ const Drawing = (() => {
       };
       const dot = (p, color = INK, r = 2.2) => node("circle", { cx: p[0], cy: p[1], r, fill: color }, g);
       // Label beside point p. side: where the label sits (n, s, e, w, ne, nw, se, sw, c).
-      const text = (p, tex, side = "e", { gap = 4, color } = {}) => {
+      // `tex` is a key of math.labels; with `plain` it is the text itself.
+      const text = (p, tex, side = "e", { gap = 4, color, plain } = {}) => {
         const x = side.includes("e") ? 1 : side.includes("w") ? -1 : 0;
         const y = side.includes("s") ? 1 : side.startsWith("n") ? -1 : 0;
         const span = document.createElement("span");
-        span.className = "mathlabel";
+        span.className = plain ? "mathlabel word" : "mathlabel";
         if (name) span.setAttribute("data-term", name);
-        span.innerHTML = math.labels[tex];
+        if (plain) span.textContent = tex;
+        else span.innerHTML = math.labels[tex];
         Object.assign(span.style, {
           position: "absolute",
-          left: `${(100 * (p[0] + x * gap)) / WIDTH}%`,
-          top: `${(100 * (p[1] + y * gap)) / HEIGHT}%`,
+          left: percent(p[0] + x * gap, width),
+          top: percent(p[1] + y * gap, height),
           transform: `translate(${-50 + 50 * x}%, ${-50 + 50 * y}%)`,
           whiteSpace: "nowrap",
           lineHeight: "1",
-          fontSize: "clamp(14px, 2.3cqw, 26px)",
+          fontSize: font,
           color: color || INK,
         });
         box.append(span);
         spans.push(span);
         return span;
       };
-      return { g, line, arrow, turning, dot, text };
+      const word = (p, words, side, options) => text(p, words, side, { ...options, plain: true });
+      return { g, line, arrow, turning, dot, text, word };
     }
     return { box, svg, img, clear, term };
   }
@@ -450,9 +469,214 @@ const Drawing = (() => {
     return { box: fig.box };
   }
 
+  // Screen 1: the wrench observer reads the error of the model as a force. Two panels, side by
+  // side when there is room and one above the other on a phone.
+  function problem(host, math, stills) {
+    const row = document.createElement("div");
+    row.className = "drawingrow";
+    Object.assign(row.style, { display: "flex", flexWrap: "wrap", gap: "16px", width: "100%" });
+    host.append(row);
+    const [width, height] = [FIGURES.problem.width, FIGURES.problem.height];
+    const PUSH = 96, PHANTOM = 82, FROM = 140, LOW = 282;
+    const boxes = [true, false].map((pushed) => {
+      const cell = document.createElement("div");
+      Object.assign(cell.style, { flex: "1 1 320px", minWidth: "0" });
+      row.append(cell);
+      const fig = figure(cell, math, stills, pushed
+        ? "Somebody pushes the drone. The wrench observer reports the push plus a phantom push."
+        : "Nobody pushes the drone. The wrench observer still reports the phantom push.",
+      { width, height, font: "clamp(14px, 4.2cqw, 24px)" });
+      fig.clear("problem");
+      const centre = view(FIGURES.problem.view)([0, 0, 0]);
+      fig.term("").word([width / 2, 8], pushed ? "somebody pushes" : "nobody pushes", "s").style.fontWeight = "600";
+
+      const push = fig.term("push");
+      if (pushed) {
+        const tip = [centre[0] - 138, centre[1]];
+        push.arrow([tip[0] - PUSH, tip[1]], tip, { width: MAIN, size: 13 });
+        push.word([tip[0] - PUSH / 2, tip[1]], "push", "n", { gap: 8 });
+      }
+      fig.term("").word([18, LOW], "reported", "e", { gap: 0, color: SOFT });
+      if (pushed) {
+        push.arrow([FROM, LOW], [FROM + PUSH, LOW], { width: MAIN, size: 13 });
+        push.word([FROM + PUSH / 2, LOW], "push", "s", { gap: 10 });
+      }
+      const phantom = fig.term("phantom");
+      const start = [FROM + PUSH, LOW], end = [FROM + PUSH + PHANTOM, LOW];
+      phantom.arrow(start, end, { color: "var(--residual)", width: MAIN, size: 13, dash: "7 5" });
+      phantom.word([(start[0] + end[0]) / 2, LOW], "phantom", "s", { gap: 10, color: "var(--residual)" });
+      return fig.box;
+    });
+    return { box: row, panels: boxes };
+  }
+
+  // Screens 7 and 9: the same start and the same thrusts, the real drone and the models. The paths
+  // and the end attitudes are TALK.paths, at true scale; the drones of the stills stand at the ends.
+  const COLORS = { real: INK, physics: PHYSICS, knode: "var(--learned)" };
+  function paths(host, math, stills, TALK, { knode = false } = {}) {
+    const data = TALK.paths;
+    const names = knode ? ["real", "physics", "knode"] : ["real", "physics"];
+    const fig = figure(host, math, stills, knode
+      ? "Paths of the real drone, of the physics model and of the KNODE model from the same start with the same thrusts. The KNODE model ends closer to the real drone."
+      : "Paths of the real drone and of the physics model from the same start with the same thrusts. They move apart.");
+    const name = knode ? "paths-knode" : "paths";
+    fig.clear(name);
+    const project = view(FIGURES[name].view);
+    const ends = {};
+
+    for (const key of names) {
+      const t = fig.term(key);
+      const flat = data[key].map((p) => project(p));
+      ends[key] = flat[flat.length - 1];
+      // Rotor rings of the models, in their colour: the stills show their bodies as faint ghosts.
+      if (key !== "real") {
+        const R = fromQuaternion(data.end_attitude[key]), at = data[key][data[key].length - 1];
+        for (const rotor of rotors()) {
+          const ring = arc(rotor.hub, rotor.axis, SIZE.prop, 0, 2 * Math.PI).map((p) => project(add(turn(R, p), at)));
+          t.line(ring, { color: COLORS[key], opacity: 0.45 });
+        }
+      }
+      t.line(flat, { color: COLORS[key], width: MAIN });
+      t.dot(ends[key], COLORS[key], 3.2);
+    }
+
+    const gap = fig.term("gap");
+    const cm = (key) => `${Math.round(100 * data.gap[key])} cm`;
+    const RESIDUAL = "var(--residual)";
+    for (const key of names.slice(1)) gap.line([ends.real, ends[key]], { color: RESIDUAL });
+    // The labels stand outside the drones, each with a thin leader to what it names.
+    const leader = (t, from, to, color) => t.line([from, to], { color, dash: "2 4", opacity: 0.8 });
+    const middle = along(ends.real, ends.physics, 0.6);
+    leader(gap, middle, [middle[0] - 4, 46], RESIDUAL);
+    gap.text([middle[0] - 10, 40], "@phi", "nw", { gap: 0, color: RESIDUAL });
+    gap.word([middle[0] - 1, 40], cm("physics"), "ne", { gap: 0, color: RESIDUAL });
+    if (knode) {
+      const near = along(ends.real, ends.knode, 0.6);
+      leader(gap, near, [425, 356], RESIDUAL);
+      gap.word([425, 360], cm("knode"), "s", { gap: 0, color: RESIDUAL });
+    }
+
+    const real = fig.term("real");
+    leader(real, ends.real, [70, 356], INK);
+    real.word([66, 360], "real", "s", { gap: 0 });
+    const physics = fig.term("physics");
+    leader(physics, ends.physics, [530, 44], PHYSICS);
+    physics.word([530, 34], "physics", "n", { gap: 0, color: PHYSICS });
+    if (knode) {
+      const learned = fig.term("knode");
+      leader(learned, ends.knode, [540, 318], COLORS.knode);
+      learned.word([540, 322], "KNODE", "s", { gap: 0, color: COLORS.knode });
+    }
+    const start = project(data.real[0]);
+    const origin = fig.term("");
+    fig.svg.append(origin.g);
+    node("circle", { cx: start[0], cy: start[1], r: 5, fill: "var(--page, #fff)", ...stroke(INK, MAIN) }, origin.g);
+    leader(origin, [start[0], start[1] + 6], [285, 356], INK);
+    origin.word([285, 360], "start", "s", { gap: 0 });
+    return { box: fig.box, ends, start };
+  }
+
+  // Screen 10: where the data come from. One line from left to right, top to bottom on a phone.
+  function data(host, math, stills) {
+    const wrap = document.createElement("div");
+    wrap.style.width = "100%";
+    host.append(wrap);
+
+    function draw(narrow) {
+      while (wrap.firstChild) wrap.firstChild.remove();
+      // Centres of: drone, sensors, estimator, recorded flight, model. All in viewBox units.
+      const layout = narrow
+        ? { width: 340, height: 640, image: [50, 0, 240, 198], font: "15px", drone: [170, 110], sensors: [170, 262], estimator: [170, 374], recorded: [120, 496], model: [120, 600] }
+        : { width: 1000, height: 340, image: [0, 30, 230, 190], font: "clamp(14px, 1.9cqw, 24px)", drone: [125, 135], sensors: [345, 135], estimator: [570, 135], recorded: [810, 135], model: [810, 285] };
+      const fig = figure(wrap, math, stills, "The sensors measure the drone, a state estimator turns the measurements into an estimate of the state, and the estimates are the recorded flight. The model predicts its own states.",
+        { width: layout.width, height: layout.height, font: layout.font, image: layout.image });
+      fig.clear("problem");
+      const { drone, sensors, estimator, recorded, model } = layout;
+      const flow = fig.term("");
+      const link = (a, b, color = SOFT) => flow.arrow(a, b, { color, size: 9 });
+      const outline = (t, points, options) => t.line([...points, points[0]], options);
+      const rect = ([x, y], w, h) => [[x - w / 2, y - h / 2], [x + w / 2, y - h / 2], [x + w / 2, y + h / 2], [x - w / 2, y + h / 2]];
+      // Words stacked under each other, centred on x from y down.
+      const lines = (t, x, y, list, step) => list.forEach(([words, color, math_], i) => {
+        const at = [x, y + i * step];
+        if (math_) t.text(at, words, "c", { gap: 0, color });
+        else t.word(at, words, "c", { gap: 0, color });
+      });
+      const step = narrow ? 21 : 27;
+
+      const truth = fig.term("true");
+      const under = layout.image[1] + layout.image[3] * 0.93;
+      if (narrow) {
+        truth.word([14, 30], "true state", "e", { gap: 0 });
+        truth.text([14, 56], "@x", "e", { gap: 0 });
+      } else lines(truth, drone[0], under + 14, [["true state", INK], ["@x", INK, true]], step);
+
+      // Sensors: a small box with waves.
+      const sense = fig.term("sensors");
+      const [sx, sy] = sensors;
+      outline(sense, rect([sx, sy], 34, 34), {});
+      sense.dot([sx, sy], INK, 3);
+      for (const radius of [8, 13]) sense.line(arc([0, 0, 0], [0, 0, 1], radius, -135 * DEG, 90 * DEG, 12).map((p) => [sx + p[0], sy + p[1]]), {});
+      if (narrow) lines(sense, sx + 82, sy - 11, [["sensors", SOFT], ["@y", INK, true]], step);
+      else lines(sense, sx, sy + 44, [["sensors", SOFT], ["@y", INK, true]], step);
+
+      const filter = fig.term("estimator");
+      const size = narrow ? [220, 82] : [222, 108];
+      outline(filter, rect(estimator, ...size), { dash: "6 5" });
+      lines(filter, estimator[0], estimator[1] - step, [["state estimator", INK], ["e.g. EKF", SOFT], ["assumed perfect here", SOFT]], step);
+
+      // Recorded flight: a cylinder.
+      const store = fig.term("recorded");
+      const [cx, cy] = recorded, rx = 34, ry = 9, half = 30;
+      const oval = (y, from, sweep) => Array.from({ length: 33 }, (_, i) => {
+        const a = from + (sweep * i) / 32;
+        return [cx + rx * Math.cos(a), y + ry * Math.sin(a)];
+      });
+      store.line(oval(cy - half, 0, 2 * Math.PI), {});
+      store.line([[cx - rx, cy - half], [cx - rx, cy + half]], {});
+      store.line([[cx + rx, cy - half], [cx + rx, cy + half]], {});
+      store.line(oval(cy + half, 0, Math.PI), {});
+      const words = [["recorded flight", SOFT], ["estimated", INK], ["@xbar", INK, true]];
+      if (narrow) lines(store, cx + 132, cy - step, words, step);
+      else lines(store, cx, cy + 52, [["recorded flight", SOFT]], step);
+      if (!narrow) lines(store, cx + 108, cy - step / 2, words.slice(1), step);
+
+      // What the model says, to be told apart at a glance: all in the colour of learned things.
+      const predicted = fig.term("predicted");
+      const BLUE = "var(--learned)";
+      const [mx, my] = model;
+      outline(predicted, rect([mx, my], 70, 46), { color: BLUE });
+      predicted.text([mx, my], "@fhat", "c", { gap: 0, color: BLUE });
+      if (narrow) lines(predicted, mx + 132, my - step / 2, [["predicted", BLUE], ["@xhat", BLUE, true]], step);
+      else lines(predicted, mx + 108, my - step / 2, [["predicted", BLUE], ["@xhat", BLUE, true]], step);
+
+      if (narrow) {
+        link([sx, 196], [sx, sy - 24]);
+        link([sx, sy + 24], [sx, estimator[1] - size[1] / 2 - 6]);
+        link([cx, estimator[1] + size[1] / 2 + 6], [cx, cy - half - 14]);
+        link([mx, cy + half + 14], [mx, my - 29], BLUE);
+      } else {
+        link([drone[0] + 112, sy], [sx - 26, sy]);
+        link([sx + 26, sy], [estimator[0] - size[0] / 2 - 8, sy]);
+        link([estimator[0] + size[0] / 2 + 8, sy], [cx - rx - 10, sy]);
+        link([cx, cy + 68], [mx, my - 29], BLUE);
+      }
+    }
+
+    let narrow = host.clientWidth > 0 && host.clientWidth < 700;
+    draw(narrow);
+    if (typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(() => {
+        const now = wrap.clientWidth > 0 && wrap.clientWidth < 700;
+        if (wrap.clientWidth > 0 && now !== narrow) draw((narrow = now));
+      }).observe(wrap);
+    }
+    return { box: wrap, draw };
+  }
+
   return {
-    VIEW, PARAMS, SIZE, SPIN, FIGURES, WIDTH, HEIGHT, view, rotors, attitude, matrix, example, state, arc, rotorModel,
-    frames, rotor, allocation: allocationFigure, freebody,
+    VIEW, PARAMS, SIZE, SPIN, FIGURES, WIDTH, HEIGHT, view, rotors, attitude, fromQuaternion, matrix, example, state, arc, rotorModel,
+    frames, rotor, allocation: allocationFigure, freebody, problem, paths, data,
   };
 })();
 if (typeof module !== "undefined") module.exports = Drawing;

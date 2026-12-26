@@ -20,18 +20,20 @@ const { chromium } = require(process.env.PLAYWRIGHT || "playwright-core");
 const Drawing = require("../explainer/drawing.js");
 
 const preview = here("../explainer/drawing-styles.html");
+const TALK = JSON.parse(readFileSync(here("../../results/talk.json"), "utf8"));
 const stills = here("../explainer/stills");
 
 // ---------- labels of the preview page ----------
 const math = JSON.parse(readFileSync(here("../explainer/dist/math.json"), "utf8"));
 const wanted = [
   "x_W", "y_W", "z_W", "x_B", "y_B", "z_B", "@p", "@FW", "@FB", "@FA", "x_{A_i}", "y_{A_i}", "z_{A_i}", "@gammai", "@Omega", "@taui",
-  "-@m\\,@g\\,@zW", "@fa", "@fe", "@taua", "@taue", "@omega", "-@omega\\times @J\\,@omega", ...[1, 2, 3, 4, 5, 6].map((i) => `@gamma{\\gamma_${i}}`),
+  "-@m\\,@g\\,@zW", "@fa", "@fe", "@taua", "@taue", "@omega", "-@omega\\times @J\\,@omega", ...[1, 2, 3, 4, 5, 6].map((i) => `@gamma{\\gamma_${i}}`), "@x", "@y", "@xbar", "@xhat", "@phi", "@fhat",
 ];
 const missing = wanted.filter((k) => !math.labels[k]);
 if (missing.length) throw new Error(`labels missing from dist/math.json: ${missing.join("  ")}`);
 const labels = Object.fromEntries(wanted.map((k) => [k, math.labels[k]]));
-const inline = `<!-- labels: written by web/scene/still.mjs from dist/math.json -->\n<script>const MATH = ${JSON.stringify({ labels }).replace(/</g, "\\u003c")};</script>\n<!-- /labels -->`;
+const json = (v) => JSON.stringify(v).replace(/</g, "\\u003c");
+const inline = `<!-- labels: written by web/scene/still.mjs from dist/math.json and results/talk.json -->\n<script>const MATH = ${json({ labels })};\nconst TALK = ${json({ paths: TALK.paths })};</script>\n<!-- /labels -->`;
 writeFileSync(preview, readFileSync(preview, "utf8").replace(/<!-- labels[\s\S]*<!-- \/labels -->/, () => inline));
 
 // ---------- render ----------
@@ -40,7 +42,7 @@ import * as THREE from "three";
 import { buildDrone } from "./drone.js";
 import { rotorLayout, setTilt } from "./geometry.js";
 
-window.still = ({ camera: c, R, tilt, only, spin, width, height }) => {
+window.still = ({ camera: c, R, tilt, only, spin, width, height, others }) => {
   const ratio = 2, W = width * ratio, H = height * ratio;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setSize(W, H, false);
@@ -56,19 +58,25 @@ window.still = ({ camera: c, R, tilt, only, spin, width, height }) => {
   camera.updateProjectionMatrix();
 
   setTilt(tilt);
-  const model = buildDrone("hexarotor", { color: "#ffffff" });
   const set = (m, color, extra) => { m.color.set(color); Object.assign(m, extra); m.needsUpdate = true; };
-  model.group.traverse((o) => {
-    const m = o.material;
-    if (!m) return;
-    if (m.isMeshStandardMaterial) {
-      const was = m.color.getHex();
-      const grey = was === 0x1b1f24 ? 0xaab1b9 : was === 0x9aa3ad ? 0xc6cbd1 : was === 0x14171b ? 0x848c96 : 0xe4e7ea;
-      set(m, grey, { roughness: 0.6, metalness: 0, transparent: false, opacity: 1, depthWrite: true });
-    } else if (m.map) o.visible = false; // the blur disc: no fill
-    else set(m, 0x8f98a3, { opacity: 0.4 }); // the rim: a very light ring
-    o.castShadow = o.receiveShadow = !m.transparent && only === null; // no shadow stripes close up
-  });
+  // tint: the colour of a ghost; without it the light grey drone.
+  const grey = (tint) => {
+    const model = buildDrone("hexarotor", { color: "#ffffff" });
+    model.group.traverse((o) => {
+      const m = o.material;
+      if (!m) return;
+      if (m.isMeshStandardMaterial) {
+        const was = m.color.getHex();
+        const shade = was === 0x1b1f24 ? 0xaab1b9 : was === 0x9aa3ad ? 0xc6cbd1 : was === 0x14171b ? 0x848c96 : 0xe4e7ea;
+        set(m, tint ?? shade, { roughness: 0.6, metalness: 0, transparent: false, opacity: 1, depthWrite: true });
+      } else if (m.map) o.visible = false; // the blur disc: no fill
+      else if (tint) o.visible = false; // the rings of a ghost are drawn in SVG
+      else set(m, 0x8f98a3, { opacity: 0.4 }); // the rim: a very light ring
+      o.castShadow = o.receiveShadow = !m.transparent && only === null; // no shadow stripes close up
+    });
+    return model;
+  };
+  const model = grey();
   // Thinner rings than in the flying scene.
   const thin = new THREE.TorusGeometry(0.1428, only === null ? 0.0016 : 0.0007, 6, 160);
   model.group.traverse((o) => o.geometry?.type === "TorusGeometry" && (o.geometry = thin));
@@ -108,7 +116,29 @@ window.still = ({ camera: c, R, tilt, only, spin, width, height }) => {
   out.height = H;
   const ctx = out.getContext("2d");
 
-  if (only === null) {
+  if (others) {
+    // Screens 7 and 9: the ghosts first, each drawn whole and then made faint, the real one last.
+    const place = (group, { R: q, at }) => {
+      const holder = new THREE.Group();
+      holder.applyMatrix4(new THREE.Matrix4().set(q[0][0], q[0][1], q[0][2], at[0], q[1][0], q[1][1], q[1][2], at[1], q[2][0], q[2][1], q[2][2], at[2], 0, 0, 0, 1));
+      holder.add(group);
+      return holder;
+    };
+    scene.remove(body);
+    for (const other of others.filter((o) => o.tint)) {
+      const ghost = grey(other.tint);
+      ghost.group.traverse((o) => o.geometry?.type === "TorusGeometry" && (o.visible = false));
+      ghost.spin(spin.map((a) => (a * Math.PI) / 180), []);
+      const holder = place(ghost.group, other);
+      scene.add(holder);
+      renderer.render(scene, camera);
+      ctx.globalAlpha = 0.3;
+      ctx.drawImage(renderer.domElement, 0, 0);
+      ctx.globalAlpha = 1;
+      scene.remove(holder);
+    }
+    scene.add(place(model.group, others.find((o) => !o.tint)));
+  } else if (only === null) {
     // Contact shadow: the drone flattened on a plane below it, seen by the same camera, blurred.
     const black = new THREE.MeshBasicMaterial({ color: 0x1b1f24, side: THREE.DoubleSide });
     const flat = new THREE.Group();
@@ -202,8 +232,13 @@ try {
   for (const [name, spec] of Object.entries(Drawing.FIGURES)) {
     const project = Drawing.view(spec.view);
     const { url, probe } = await page.evaluate((o) => window.still(o), {
-      camera: project.camera, R: spec.R, tilt: spec.tilt ?? Drawing.PARAMS.tilt, only: spec.only ?? null,
-      spin: Drawing.SPIN, width: Drawing.WIDTH, height: Drawing.HEIGHT,
+      camera: project.camera, R: spec.R ?? [[1, 0, 0], [0, 1, 0], [0, 0, 1]], tilt: spec.tilt ?? Drawing.PARAMS.tilt, only: spec.only ?? null,
+      spin: Drawing.SPIN, width: spec.width ?? Drawing.WIDTH, height: spec.height ?? Drawing.HEIGHT,
+      others: spec.paths?.map((key) => ({
+        at: TALK.paths[key].at(-1),
+        R: Drawing.fromQuaternion(TALK.paths.end_attitude[key]),
+        tint: { physics: "#e0782e", knode: "#4a8ae6" }[key] ?? null,
+      })) ?? null,
     });
     const error = Math.max(...probe.map(({ p, at }) => Math.hypot(...project(p).map((v, i) => v - at[i]))));
     const file = join(stills, `${name}.webp`);
@@ -246,10 +281,11 @@ process.exitCode = failed ? 1 : 0;
 // its still, the other labels and the frame of the drawing; every stroke against 1.5 px.
 async function check(uris) {
   const found = [];
-  for (const figure of document.querySelectorAll("figure")) {
-    const box = figure.querySelector(".drawingbox"), svg = box.querySelector("svg");
+  for (const box of document.querySelectorAll(".drawingbox")) {
+    const figure = box.closest("figure"), svg = box.querySelector("svg");
     const frame = box.getBoundingClientRect(), matrix = svg.getScreenCTM();
-    const name = box.querySelector("img").getAttribute("src").replace(/.*\/|\.webp$/g, "");
+    const still = box.querySelector("img"), shown = still.getBoundingClientRect();
+    const name = still.getAttribute("src").replace(/.*\/|\.webp$/g, "");
     const image = new Image();
     image.src = uris[name];
     await image.decode();
@@ -260,7 +296,8 @@ async function check(uris) {
     ctx.drawImage(image, 0, 0);
     const alpha = ctx.getImageData(0, 0, image.width, image.height).data;
     const opaque = (x, y) => {
-      const u = Math.round(((x - frame.left) / frame.width) * image.width), v = Math.round(((y - frame.top) / frame.height) * image.height);
+      const u = Math.round(((x - shown.left) / shown.width) * image.width), v = Math.round(((y - shown.top) / shown.height) * image.height);
+      if (u < 0 || v < 0 || u >= image.width || v >= image.height) return false;
       return alpha[4 * (v * image.width + u) + 3] > 60;
     };
     const points = [];
@@ -275,7 +312,7 @@ async function check(uris) {
       }
       if (out) found.push(`${figure.id}: a line of ${e.parentNode.getAttribute("data-term")} leaves the drawing`);
     }
-    const labels = [...box.querySelectorAll(".mathlabel")].map((l) => ({ l, r: l.querySelector(".katex-html").getBoundingClientRect() }));
+    const labels = [...box.querySelectorAll(".mathlabel")].map((l) => ({ l, r: (l.querySelector(".katex-html") || l).getBoundingClientRect() }));
     labels.forEach(({ l, r }, i) => {
       const what = `${figure.id}: ${(l.querySelector("annotation")?.textContent || l.textContent).replace(/\\htmlData\{[^}]*\}/g, "")}`;
       const inside = (p) => p.x > r.left + 1 && p.x < r.right - 1 && p.y > r.top + 1 && p.y < r.bottom - 1;

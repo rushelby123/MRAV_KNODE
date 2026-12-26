@@ -7,7 +7,7 @@ Plan: `KNODE_LAB_PLAN.md`. Contracts: `docs/interfaces.md`. Branch: `feature/kno
 | 0 Agents, contracts, fixture | done |
 | 1 Hexarotor and old weights | merged, first review done |
 | 1 Renderer choice | merged: Three.js, 60 fps on the integrated GPU |
-| 2 Training, page, server | training and page running |
+| 2 Training, page, server | page merged, training and server running |
 | 3 Final scene, quadrotor, motor lag | |
 | 4 README, GIF, final review | |
 
@@ -37,3 +37,11 @@ Plan: `KNODE_LAB_PLAN.md`. Contracts: `docs/interfaces.md`. Branch: `feature/kno
 
 - Trees look faceted; the shadow of the drone on the ground is hard to find.
 - Rebuild the demo with `tests/data/trajectory_wrench.json`, a real run, and replace the synthetic screenshot.
+- The scene box "Distance from the real drone" shows instantaneous gaps next to the averaged numbers of the
+  page: add an option to hide it. The camera leaves the drone off centre in fast maneuvers and on phones.
+
+## Page
+
+- The thesis weights are weak on the generated lab flights: 0.221 against 0.253 m/s for the physics at 0.5 s,
+  attitude worse, and they lose in free run. They were trained on thrusts far outside the real limits.
+- `web/fit_temporary.py` is temporary: delete it once `experiments/export_models.py` writes the models.

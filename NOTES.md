@@ -21,10 +21,10 @@
 - A real drone, or real logs. ROS 2 outside the container. Browsers other than Chrome, and a physical phone.
 - A lower observer gain with noisy sensors.
 
-**In progress: page revision.** Theme, text, layout, state estimation and training diagram are done. The figures on the
-page are still the old ones: `web/explainer/drawing-styles.html` shows the new one in two styles, to be chosen. Next are
-the other drawings, the Flight and Observer views, modelling steps 3 to 5 and the wrench curves. The GIF and the MP4
-still have the old colours.
+**In progress: the page as a companion to a talk.** Screens 2 to 6 (frames, one rotor, six rotors, Newton and Euler, the
+model written out) are finished and reviewed. Screens 7 to 9 have their equations and no figure yet. Still in the old
+form: the first screen, the state estimation text, the training diagram. Not started: Flight and Observer views, the talk
+mode. The GIF and the MP4 still have the old colours.
 
 **Open the page**: open `web/index.html`, or run `uv run knode-lab` to train. Rebuild it with
 `uv run python web/build.py`.
@@ -84,6 +84,11 @@ For Gabriele. The page keeps the symbols of the paper. These points make them ex
     and observes on those. With `x-bar = x`, as in every simulation here and in the paper, nothing changes.
 14. `QQ` (12x12: velocity and wrench) and `RR` (6x6) in `Observer_library.py` tune a filter that estimates the wrench.
     It is a wrench observer, not a state estimator.
+
+15. Eq. (11) is printed as on screen 7, without the external wrench among the arguments. Eq. (25), `f^ ~ f`, holds in the
+    paper without external wrench.
+16. In the drawings the thrusts start at the propellers, 6.5 cm above the plane that the paper and the code use for the
+    lever arms. The torque of screen 4 is computed with the allocation matrix, not from the drawn heights.
 
 **Noise in the lab**: no sensor model and no EKF. "With sensor noise" adds independent Gaussian errors to the recorded
 state (0.005 m, 0.03 m/s, 0.002 on the quaternion, 0.02 rad/s) and voltage (0.05 V) for training and scoring. The flight

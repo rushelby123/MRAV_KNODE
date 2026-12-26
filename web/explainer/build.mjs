@@ -5,7 +5,8 @@
 //
 // In LaTeX, @name is a symbol of content.json; @name{...} draws it differently. Both carry
 // data-s="name", which the page uses for definitions and colours. In sections.html, $...$ is inline
-// math and <eq id="..."></eq> is a numbered equation.
+// math <eq id="..."></eq> an equation and <sources of="...">
+// the origin and the assumptions of some equations.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -41,31 +42,26 @@ export function expand(tex) {
 export const render = (tex, displayMode = false) =>
   katex.renderToString(expand(tex), { displayMode, throwOnError: true, strict: (code) => (code === "htmlExtension" ? "ignore" : "error"), trust: true, output: "htmlAndMathml" });
 
-const numbers = new Map();
-function equation(id) {
+const shown = new Set();
+function lookup(id) {
   const e = content.equations[id];
   if (!e) throw new Error(`unknown equation ${id}`);
-  if (!numbers.has(id)) numbers.set(id, numbers.size + 1);
-  const paper = e.paper?.startsWith("inside") ? `<span class="eqpaper">paper, ${e.paper}</span>` : e.paper ? `<span class="eqpaper">paper ${/,/.test(e.paper) ? "eqs." : "eq."} ${e.paper}</span>` : '<span class="eqpaper">not in the paper</span>';
-  return `<div class="eq" id="eq-${id}"><div class="eqbox" tabindex="0" role="group" aria-label="Equation ${numbers.get(id)}">${render(e.tex, true)}</div>`
-    + `<div class="eqside"><span class="eqno">(${numbers.get(id)})</span>${paper}</div></div>`;
+  return e;
 }
-// <assumptions of="a b"> collects what the equations of a step take for granted.
-function assumptions(ids) {
+function equation(id, className = "") {
+  const e = lookup(id);
+  shown.add(id);
+  return `<div class="eq ${className}" id="eq-${id}"><div class="eqbox" tabindex="0" role="group" aria-label="${escape(e.name)}">${render(e.tex, true)}</div></div>`;
+}
+// What the equations of a screen come from and take for granted: read only when it is opened.
+function sources(ids) {
   const items = ids.trim().split(/\s+/).map((id) => {
-    const e = content.equations[id];
-    if (!numbers.has(id)) throw new Error(`assumptions of ${id} before the equation`);
-    return `<li><b>(${numbers.get(id)})</b> ${escape([e.assume, e.note].filter(Boolean).join(" "))}</li>`;
+    const e = lookup(id);
+    const paper = !e.paper ? "not in the paper" : e.paper.startsWith("inside") ? `paper, ${e.paper}` : `paper ${/,/.test(e.paper) ? "eqs." : "eq."} ${e.paper}`;
+    const math = shown.has(id) ? "" : `<div class="eqbox" tabindex="0" role="group" aria-label="${escape(e.name)}">${render(e.tex, true)}</div>`;
+    return `<li><b>${escape(e.name)}</b> (${paper}). ${escape([e.assume, e.note].filter(Boolean).join(" "))}${math}</li>`;
   });
-  return `<details class="assumptions"><summary>Assumptions</summary><ul>${items.join("")}</ul></details>`;
-}
-
-function symbolTable() {
-  const cell = (v) => `<td>${v ?? ""}</td>`;
-  const rows = Object.entries(content.symbols).map(([id, s]) =>
-    `<tr id="sym-${id}"><th scope="row">${render("@" + id)}</th><td><b>${escape(s.name)}.</b> ${escape(s.text)}</td>`
-    + cell(s.space && render(s.space)) + cell(s.frame && escape(s.frame)) + cell(s.unit && escape(s.unit)) + "</tr>");
-  return `<table class="symbols"><thead><tr><th>Symbol</th><th>Meaning</th><th>Space</th><th>Frame</th><th>Unit</th></tr></thead><tbody>${rows.join("")}</tbody></table>`;
+  return `<ul>${items.join("")}</ul>`;
 }
 
 // Numbers come from results/observer.json, never typed in the text.
@@ -78,9 +74,8 @@ const values = {
 
 const html = read("sections.html")
   .replace(/\{\{(\w+)\}\}/g, (_, k) => { if (!(k in values)) throw new Error("unknown value " + k); return values[k]; })
-  .replace("<symbols></symbols>", symbolTable)
-  .replace(/<eq id="(\w+)"><\/eq>/g, (_, id) => equation(id))
-  .replace(/<assumptions of="([^"]+)"><\/assumptions>/g, (_, ids) => assumptions(ids))
+  .replace(/<eq id="(\w+)"(?: class="([\w ]+)")?><\/eq>/g, (_, id, name) => equation(id, name))
+  .replace(/<sources of="([^"]+)"><\/sources>/g, (_, ids) => sources(ids))
   .replace(/\\?\$([^$\n]+)\$/g, (_, tex) => render(tex));
 const math = { symbols: {}, labels: {} };
 for (const tex of content.labels) math.labels[tex] = render(tex);
@@ -106,9 +101,9 @@ const css = read("node_modules/katex/dist/katex.min.css").replace(/@font-face\{[
 });
 
 mkdirSync(join(here, "dist"), { recursive: true });
-const sources = ["content.json", "sections.html", "diagram.json", "../../results/observer.json"].filter((f) => existsSync(join(here, f)));
-const stamp = createHash("sha256").update(sources.map(read).join("\0")).digest("hex").slice(0, 16);
+const inputs = ["content.json", "sections.html", "diagram.json", "../../results/observer.json"].filter((f) => existsSync(join(here, f)));
+const stamp = createHash("sha256").update(inputs.map(read).join("\0")).digest("hex").slice(0, 16);
 writeFileSync(join(here, "dist/explainer.html"), html);
 writeFileSync(join(here, "dist/math.json"), JSON.stringify({ stamp, ...math }));
 writeFileSync(join(here, "dist/katex.css"), css);
-console.log(`dist: ${[html, JSON.stringify(math), css].map((s) => (s.length / 1024).toFixed(0) + " kB").join(", ")}, ${numbers.size} equations`);
+console.log(`dist: ${[html, JSON.stringify(math), css].map((s) => (s.length / 1024).toFixed(0) + " kB").join(", ")}, ${shown.size} equations`);

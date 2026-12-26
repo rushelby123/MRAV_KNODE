@@ -125,137 +125,67 @@ const Explainer = (() => {
     c.text(270, 400, "only a wrong model.", "", "start");
   }
 
-  function framesFigure(params) {
-    const c = canvas("fig-frames", 560, 420, "The world frame on the ground, the body frame in the centre of the drone, the position p between them, and one rotor with its thrust along its own axis");
-    const view = camera(330, 225, 300, 0.3, 0.55);
-    const roll = 0.16, pitch = -0.2;
-    const R = [
-      [Math.cos(pitch), Math.sin(pitch) * Math.sin(roll), Math.sin(pitch) * Math.cos(roll)],
-      [0, Math.cos(roll), -Math.sin(roll)],
-      [-Math.sin(pitch), Math.cos(pitch) * Math.sin(roll), Math.cos(pitch) * Math.cos(roll)],
-    ];
-    const world = camera(80, 350, 300, 0.3, 0.55);
-    const axes = (at, lengths, color, names, width) => lengths.forEach((length, i) => {
-      const tip = [0, 0, 0], out = [0, 0, 0];
-      tip[i] = length;
-      out[i] = length + 0.06;
-      c.arrow(at([0, 0, 0]), at(tip), color, width);
-      c.math(...at(out), names[i]);
-    });
-    const centre = view([0, 0, 0]), origin = world([0, 0, 0]);
-    c.arrow(origin, [centre[0] - 12, centre[1] + 9], "var(--ink-2)", 2, { "stroke-dasharray": "6 5" });
-    c.math(origin[0] + 0.42 * (centre[0] - origin[0]) - 8, origin[1] + 0.42 * (centre[1] - origin[1]) - 18, "@p");
-    axes(world, [0.24, 0.24, 0.24], "var(--ink)", ["x_W", "y_W", "z_W"], 3);
-    c.math(origin[0] - 34, origin[1] - 10, "@FW");
-    const drone = drawDrone(c, view, params, R);
-    axes(drone.at, [0.64, 0.6, 0.36], "var(--real)", ["x_B", "y_B", "z_B"], 3);
-    c.math(centre[0] - 34, centre[1] - 34, "@FB");
-    const rotor = drone.parts[2];
-    const base = plus(rotor.position, rotor.axis, 0.03);
-    c.arrow(drone.at(base), drone.at(plus(base, rotor.axis, 0.36)), "var(--physics)", 5);
-    const tip = drone.at(plus(base, rotor.axis, 0.36));
-    c.math(tip[0] + 4, tip[1] - 16, "@gammai");
-    const beside = drone.at(rotor.position);
-    c.math(beside[0] + 58, beside[1] - 26, "@FA");
-  }
-
-  function rotorFigure() {
-    const c = canvas("fig-rotor", 560, 380, "A rotor seen from the side. The thrust points up, the air goes down, the rotor turns counter-clockwise and the reaction torque turns the drone clockwise.");
-    const x = 270, y = 170;
-    c.add("rect", { x: x - 17, y: y + 6, width: 34, height: 74, rx: 6, fill: "var(--ink-2)" });
-    c.line([x, y + 80], [x, y + 112], "var(--ink-2)", 10);
-    c.add("ellipse", { cx: x, cy: y, rx: 128, ry: 25, fill: "var(--real)", "fill-opacity": 0.16, stroke: "var(--real)", "stroke-width": 1.5 });
-    c.line([x - 126, y + 3], [x + 126, y - 3], "var(--ink)", 6);
-    c.add("circle", { cx: x, cy: y, r: 9, fill: "var(--ink)" });
-    c.arrow([x, y - 12], [x, 42], "var(--physics)", 6);
-    c.math(x + 24, 58, "@gammai");
-    c.text(x + 46, 63, "thrust", "", "start");
-    for (const dx of [-92, -58, 58, 92]) c.arrow([x + dx, y + 48], [x + dx, y + 118], "var(--ink-2)", 2.5, { "stroke-dasharray": "5 4" });
-    c.text(x + 108, y + 92, "air, down", "soft", "start");
-    // Seen from above, counter-clockwise: the near side of the rotor moves to the right.
-    c.add("path", { d: `M${x - 140} ${y + 14}A152 37 0 0 0 ${x + 118} ${y + 28}`, fill: "none", stroke: "var(--real)", "stroke-width": 3 });
-    c.arrow([x + 106, y + 30.5], [x + 130, y + 24], "var(--real)", 3);
-    c.math(x + 158, y + 22, "@Omega");
-    c.text(x + 176, y + 27, "spin", "", "start");
-    const low = y + 142;
-    c.add("path", { d: `M${x + 62} ${low + 4}A66 20 0 0 1 ${x - 52} ${low + 13}`, fill: "none", stroke: "var(--physics)", "stroke-width": 4 });
-    c.arrow([x - 44, low + 15.5], [x - 68, low + 4], "var(--physics)", 4);
-    c.math(x - 92, low + 8, "@taui");
-    c.text(x - 110, low + 13, "reaction torque", "", "end");
-    c.text(24, 366, "The two turns are opposite, seen from above.", "soft", "start");
-  }
-
+  // ---------- six rotors: the switch, and the numbers in the notes ----------
   function allocationFigure(params, dragCoefficient) {
-    const c = canvas("fig-allocation", 560, 330, "Hexarotor seen from above and the side, one arrow per rotor along its thrust");
-    const figure = $("fig-allocation");
-    const matrixBox = html("div", { className: "matrixbox" });
-    c.box.after(matrixBox);
-    let tilted = true, selected = 1;
-    const layer = c.add("g", {});
-    const caption = html("p", { className: "small", ariaLive: "polite" });
-    caption.setAttribute("aria-live", "polite");
-    const shown = () => ({ ...params, tilt: tilted ? params.tilt : 0, c_t: dragCoefficient, c_f: 1 });
-
-    function draw() {
-      const focus = document.activeElement?.dataset?.rotor, inMatrix = document.activeElement?.tagName === "BUTTON";
-      layer.replaceChildren();
-      const p = shown(), view = camera(280, 178, 300, 0.3, 0.72), G = Hexa.allocation(p);
-      const drone = drawDrone(c, view, p, LEVEL, layer);
-      drone.parts.forEach((r, i) => {
-        const on = i === selected;
-        drone.discs[i].setAttribute("fill-opacity", on ? 0.5 : 0.15);
-        const base = plus(r.position, r.axis, 0.03);
-        const g = c.add("g", { class: "rotor", tabindex: 0, role: "button", "data-rotor": i, "aria-label": `Rotor ${i + 1}`, "aria-pressed": on }, layer);
-        const [x, y] = drone.at(r.position), number = drone.at(plus(r.position, r.position, 0.5));
-        c.add("circle", { cx: x, cy: y, r: 44, fill: "transparent", class: "hit" }, g);
-        c.arrow(drone.at(base), drone.at(plus(base, r.axis, 0.3)), on ? "var(--physics)" : "var(--ink-2)", on ? 6 : 2.5, {}, g);
-        const label = c.add("text", { x: number[0] - (i === 3 || i === 4 ? 24 : 0), y: number[1] + 6, "text-anchor": "middle", class: on ? "strong" : "soft" }, g);
-        label.textContent = i + 1;
-        g.onclick = () => select(i);
-        g.onpointerenter = (e) => { if (e.pointerType === "mouse") select(i); };
-        g.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(i); } };
+    const drawing = Drawing.allocation($("fig-allocation"), MATH, STILLS, { tilted: true });
+    const show = (tilted) => {
+      drawing.set({ tilted });
+      const G = Hexa.allocation({ ...params, tilt: tilted ? params.tilt : 0, c_t: dragCoefficient, c_f: 1 });
+      const table = html("table"), head = html("tr", {}, html("th", {}, "Rotor"));
+      for (let i = 1; i <= 6; i++) head.append(html("th", {}, String(i)));
+      table.append(head);
+      ["force x", "force y", "force z", "torque x (m)", "torque y (m)", "torque z (m)"].forEach((name, k) => {
+        const row = html("tr", {}, html("th", { scope: "row" }, name));
+        for (const v of G[k]) row.append(html("td", {}, (Math.abs(v) < 5e-4 ? 0 : v).toFixed(2).replace("-", "−")));
+        table.append(row);
       });
-      const grid = html("div", { className: "matrix" });
-      grid.setAttribute("role", "table");
-      grid.append(html("span", { className: "rowname" }, "Rotor"));
-      for (let i = 0; i < 6; i++) {
-        const b = html("button", { type: "button", onclick: () => select(i), className: i === selected ? "on" : "" }, String(i + 1));
-        b.setAttribute("aria-pressed", i === selected);
-        b.setAttribute("aria-label", `Rotor ${i + 1}`);
-        b.dataset.column = i;
-        grid.append(b);
-      }
-      ["force x", "force y", "force z", "torque x", "torque y", "torque z"].forEach((name, k) => {
-        grid.append(html("span", { className: "rowname" }, name, k < 3 ? "" : html("span", { className: "unit" }, " (m)")));
-        for (let i = 0; i < 6; i++) {
-          const value = Math.abs(G[k][i]) < 5e-4 ? 0 : G[k][i];
-          grid.append(html("span", { className: i === selected ? "on" : "" }, value.toFixed(2).replace("-", "−")));
-        }
-      });
-      matrixBox.replaceChildren(grid);
-      caption.textContent = tilted
-        ? "Six independent columns: any force and any torque can be asked for, within the limits of the rotors."
-        : "The rows of force x and force y are zero: a level drone cannot push sideways.";
-      if (focus !== undefined) layer.querySelector(`[data-rotor="${focus}"]`)?.focus();
-      else if (inMatrix) grid.querySelector(`[data-column="${selected}"]`)?.focus();
-    }
-    function select(i) {
-      if (i === selected) return;
-      selected = i;
-      draw();
-    }
+      $("allocation-table").replaceChildren(table);
+    };
     const choice = html("div", { className: "seg choice" });
     choice.setAttribute("role", "radiogroup");
     choice.setAttribute("aria-label", "Rotor geometry");
-    for (const [name, value] of [["Tilted by 20°", true], ["Parallel", false]]) {
-      const input = html("input", { type: "radio", name: "tilt", checked: value, onchange: () => { tilted = value; draw(); } });
+    for (const [name, tilted] of [["Tilted", true], ["Parallel", false]]) {
+      const input = html("input", { type: "radio", name: "tilt", checked: tilted, onchange: () => show(tilted) });
       choice.append(html("label", {}, input, html("span", {}, name)));
     }
-    c.box.before(choice);
-    choice.style.margin = "0 0 10px";
-    matrixBox.after(caption);
-    figure.style.display = "block";
-    draw();
+    $("fig-allocation").before(choice);
+    show(true);
+  }
+
+  // ---------- terms: an equation and the vectors of its drawing ----------
+  // Pointing at a term, or selecting it, dims every other vector. Terms are marked data-term both
+  // in the equations (content.json) and in the drawings (drawing.js).
+  const TERMS = {
+    gravity: ["Gravity", "newton"], actuation: ["Force of the rotors", "allocation"], thrust: ["Thrust of the six rotors", "allocation"],
+    push: ["Push from outside", "newton"], torque: ["Torque of the rotors", "allocation"], twist: ["Torque from outside", "newton"],
+    gyro: ["Gyroscopic effect", "newton"],
+  };
+  const SAME = { thrust: ["thrust", "actuation"], actuation: ["actuation"], gyro: ["gyro", "omega"] };
+  function terms(section) {
+    const origin = section.querySelector(".origin"), rest = origin?.textContent;
+    let chosen = null;
+    const light = (term) => {
+      const lit = term ? SAME[term] || [term] : [];
+      section.classList.toggle("picking", !!term);
+      for (const n of section.querySelectorAll("[data-term]")) n.classList.toggle("lit", lit.includes(n.dataset.term));
+      if (!origin) return;
+      if (!term) return origin.replaceChildren(rest);
+      const [name, from] = TERMS[term];
+      origin.replaceChildren(`${name}, from `, html("a", { href: `#${from}` }, $(from).querySelector("h2").textContent));
+    };
+    for (const n of section.querySelectorAll(".katex-html [data-term]")) {
+      const term = n.dataset.term;
+      n.tabIndex = 0;
+      n.setAttribute("role", "button");
+      n.setAttribute("aria-label", TERMS[term][0]);
+      n.onpointerenter = (e) => e.pointerType === "mouse" && light(term);
+      n.onpointerleave = () => light(chosen);
+      n.onfocus = () => n.matches(":focus-visible") && light(term);
+      n.onblur = () => light(chosen);
+      const pick = () => light((chosen = chosen === term ? null : term));
+      n.addEventListener("click", pick);
+      n.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+    }
   }
 
   // ---------- definitions ----------
@@ -371,9 +301,12 @@ const Explainer = (() => {
 
   function start(params) {
     problemFigure(params);
-    framesFigure(params);
-    rotorFigure();
+    Drawing.frames($("fig-frames"), MATH, STILLS);
+    Drawing.rotor($("fig-rotor"), MATH, STILLS);
     allocationFigure(params, 0.0203);
+    Drawing.freebody($("fig-newton"), MATH, STILLS, { thrusts: false });
+    Drawing.freebody($("fig-model"), MATH, STILLS, { thrusts: true });
+    document.querySelectorAll(".terms").forEach(terms);
     definitions();
     key();
     navigation();

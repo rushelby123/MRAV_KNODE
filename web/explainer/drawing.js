@@ -1,7 +1,6 @@
-// Drawings of the hexarotor from one projection: technical line drawing, vectors and labels.
-// Plain script (const Drawing) that also works as a CommonJS module. World axes: x forward,
-// y left, z up. The same numbers place the camera of the soft render (web/scene/still.mjs), so
-// that a render and the annotations on top of it are registered.
+// Drawings of the hexarotor: a soft render (stills made by web/scene/still.mjs) with vectors and
+// labels in SVG on top, both from one projection, so that they are registered. Plain script (const
+// Drawing) that also works as a CommonJS module. World axes: x forward, y left, z up.
 const Drawing = (() => {
   "use strict";
   const NS = "http://www.w3.org/2000/svg";
@@ -57,285 +56,403 @@ const Drawing = (() => {
   }
 
   // ---------- the hexarotor ----------
-  // Same numbers as HexaParams and allocation() in src/knode_drone/hexarotor.py.
-  const PARAMS = { arm: 0.38998, tilt: 0.3490658 };
+  // HexaParams of src/knode_drone/hexarotor.py. cd is the torque per newton of thrust of the paper
+  // (0.0203 m), i.e. HexaParams(c_t=0.0203, c_f=1): the lab keeps the 17.3 m of the thesis code.
+  const PARAMS = { arm: 0.38998, tilt: 0.3490658, cd: 0.0203, mass: 2.81, gravity: 9.81, J: [0.115, 0.114, 0.194] };
   // Drawing dimensions, those of web/scene/src/drone.js.
-  const SIZE = { hub: 0.035, blade: 0.032, prop: 0.14, drop: 0.17, skid: 0.16 };
+  const SIZE = { hub: 0.035, blade: 0.032, prop: 0.14 };
   // Where the blades of each rotor are drawn, degrees: chosen so that none is seen edge-on.
   const SPIN = [80, 100, 160, 20, 75, 140];
 
-  // Position and thrust axis of each rotor in the body frame. `hub` is the centre of the propeller.
+  // Rotor i (0-based, rotor i + 1 of the paper): thrust axis, position, spin. k = -1 is a
+  // counter-clockwise rotor: its reaction torque on the drone turns clockwise about the axis.
+  // `position` and `hub` are where the model draws the motor and the propeller; the lever arm of
+  // the allocation is `lever`, in the plane of the arms.
   function rotors(params = PARAMS) {
     return Array.from({ length: 6 }, (_, i) => {
       const angle = (i * Math.PI) / 3, c = Math.cos(angle), s = Math.sin(angle);
-      const tilt = (i % 2 ? 1 : -1) * params.tilt;
+      const k = i % 2 ? 1 : -1, tilt = k * params.tilt;
       const axis = [s * Math.sin(tilt), -c * Math.sin(tilt), Math.cos(tilt)];
-      const position = [params.arm * c, params.arm * s, SIZE.hub];
-      return { angle, tilt, position, axis, radial: [c, s, 0], hub: add(position, axis, SIZE.blade) };
+      const lever = [params.arm * c, params.arm * s, 0];
+      const position = [lever[0], lever[1], SIZE.hub];
+      return { angle, k, tilt, axis, lever, position, radial: [c, s, 0], hub: add(position, axis, SIZE.blade) };
     });
   }
 
-  // Ring of n points around `axis`; `phase` turns it.
-  function ring(centre, axis, radius, n, phase = 0) {
-    const e = unit(cross(axis, Math.abs(axis[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0])), f = cross(axis, e);
-    return Array.from({ length: n }, (_, k) => {
-      const t = phase + (2 * Math.PI * k) / n;
+  // 6x6: rotor thrusts [N] -> body force [N] and torque [N m], equation of the paper.
+  function matrix(params = PARAMS) {
+    const columns = rotors(params).map((r) => [...r.axis, ...add(cross(r.lever, r.axis), r.axis, r.k * params.cd)]);
+    return columns[0].map((_, row) => columns.map((c) => c[row]));
+  }
+  const times = (M, v) => M.map((row) => row.reduce((sum, m, j) => sum + m * v[j], 0));
+  // Least-squares solution of M x = b by the normal equations (M has full column rank).
+  function solve(M, b) {
+    const n = M[0].length;
+    const A = Array.from({ length: n }, (_, i) => [
+      ...Array.from({ length: n }, (_, j) => M.reduce((s, row) => s + row[i] * row[j], 0)),
+      M.reduce((s, row, k) => s + row[i] * b[k], 0),
+    ]);
+    for (let col = 0; col < n; col++) {
+      let pivot = col;
+      for (let r = col + 1; r < n; r++) if (Math.abs(A[r][col]) > Math.abs(A[pivot][col])) pivot = r;
+      [A[col], A[pivot]] = [A[pivot], A[col]];
+      for (let r = 0; r < n; r++) {
+        if (r === col) continue;
+        const factor = A[r][col] / A[col][col];
+        for (let j = col; j <= n; j++) A[r][j] -= factor * A[col][j];
+      }
+    }
+    return A.map((row, i) => row[n] / row[i]);
+  }
+
+  // Screen 4: a level drone and one set of thrusts. Both cases ask for the same roll torque and
+  // carry the weight; only the tilted rotors can also push sideways.
+  const WEIGHT = PARAMS.mass * PARAMS.gravity;
+  function example(tilted) {
+    const params = { ...PARAMS, tilt: tilted ? PARAMS.tilt : 0 };
+    const G = matrix(params);
+    let gamma;
+    if (tilted) gamma = solve(G, [0, 4.5, WEIGHT, 0.7, 0, 0]);
+    else {
+      // Parallel rotors: G has rank 4. Solve for [f_z, torque] and take the smallest thrusts.
+      const rows = G.slice(2);
+      const gram = rows.map((a) => rows.map((b) => a.reduce((s, v, i) => s + v * b[i], 0)));
+      const lambda = solve(gram, [WEIGHT, 0.7, 0, 0]);
+      gamma = rows[0].map((_, i) => rows.reduce((s, row, k) => s + row[i] * lambda[k], 0));
+    }
+    const w = times(G, gamma);
+    return { params, gamma, force: w.slice(0, 3), torque: w.slice(3) };
+  }
+
+  // Screens 5 and 6: one state. The drone rolls and pitches a little and turns with omega; the
+  // rotors give the body wrench asked for, somebody pushes and twists it.
+  function state() {
+    const R = attitude(0.07, -0.09);
+    const J = PARAMS.J;
+    const omega = [2.8, 0, -0.9]; // body, rad/s
+    const gamma = solve(matrix(), [0, 0, 1.04 * WEIGHT, -1.3, 0, 0]);
+    const w = times(matrix(), gamma);
+    return {
+      R,
+      omega,
+      gamma,
+      gravity: [0, 0, -WEIGHT], // world, N
+      actuation: turn(R, w.slice(0, 3)), // world, N
+      push: scale(unit([-0.59, -0.81, 0]), 34), // world, N
+      torque: w.slice(3), // body, N m
+      twist: [0, 0.9, 0], // body, N m
+      gyro: scale(cross(omega, [J[0] * omega[0], J[1] * omega[1], J[2] * omega[2]]), -1), // body, N m
+    };
+  }
+
+  // Arc around `axis`: positive sweep turns counter-clockwise seen from the tip of the axis.
+  function arc(centre, axis, radius, start, sweep, n = 48) {
+    const a = unit(axis);
+    const e = unit(cross(a, Math.abs(a[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0])), f = cross(a, e);
+    return Array.from({ length: n + 1 }, (_, i) => {
+      const t = start + (sweep * i) / n;
       return add(add(centre, e, radius * Math.cos(t)), f, radius * Math.sin(t));
     });
   }
 
-  // Convex solids as {points, faces}; every face is a list of indices.
-  function frustum(a, b, ra, rb, n = 20, phase = 0) {
-    const axis = unit(sub(b, a));
-    const points = [...ring(a, axis, ra, n, phase), ...ring(b, axis, rb, n, phase)];
-    const faces = [[...Array(n).keys()], [...Array(n).keys()].map((i) => i + n)];
-    for (let i = 0; i < n; i++) faces.push([i, (i + 1) % n, ((i + 1) % n) + n, i + n]);
-    return { points, faces };
-  }
-  function box([cx, cy, cz], [w, d, h]) {
-    const points = [];
-    for (const z of [-h, h]) for (const [x, y] of [[-w, -d], [w, -d], [w, d], [-w, d]]) points.push([cx + x / 2, cy + y / 2, cz + z / 2]);
-    return { points, faces: [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]] };
-  }
-
-  function hull(points) {
-    const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-    const half = (list) => {
-      const out = [];
-      for (const q of list) {
-        while (out.length > 1) {
-          const [a, b] = out.slice(-2);
-          if ((b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]) > 0) break;
-          out.pop();
-        }
-        out.push(q);
-      }
-      return out.slice(0, -1);
+  // Screen 3: rotor 3 of the paper, counter-clockwise. Spin about +axis, reaction about k * axis.
+  function rotorModel() {
+    const index = 2;
+    const r = rotors()[index];
+    return {
+      index,
+      ...r,
+      spin: arc(r.hub, r.axis, 0.172, -35 * DEG, 150 * DEG),
+      reaction: arc(add(r.hub, r.axis, -0.14), r.axis, 0.08, 130 * DEG, r.k * 250 * DEG),
     };
-    return [...half(p), ...half(p.reverse())];
   }
 
+  // ---------- figures ----------
+  const WIDTH = 600, HEIGHT = 400; // viewBox units, the same for all figures
+  const POSE = { R: attitude(0.07, -0.09) };
+  // What each still shows: the camera (also of the annotations), the attitude, the tilt of the
+  // rotors, and for the close-up the only rotor kept.
+  const FIGURES = {
+    frames: { view: { pixels: 385, centre: [340, 232] }, ...POSE },
+    rotor: { view: { pixels: 1220, centre: [292, 196], target: rotors()[2].hub }, R: LEVEL, only: 2 },
+    "allocation-tilted": { view: { pixels: 410, centre: [292, 238] }, R: LEVEL },
+    "allocation-parallel": { view: { pixels: 410, centre: [292, 238] }, R: LEVEL, tilt: 0 },
+    freebody: { view: { pixels: 340, centre: [312, 188] }, R: state().R },
+  };
+
+  const THIN = 1, MAIN = 1.5; // screen px: no line is ever thicker
   const node = (tag, attrs, parent) => {
     const n = document.createElementNS(NS, tag);
     for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
     parent.append(n);
     return n;
   };
-  const d = (points, closed = true) => "M" + points.map((p) => p[0].toFixed(2) + " " + p[1].toFixed(2)).join("L") + (closed ? "Z" : "");
-  const INK = "var(--ink)", PAPER = "var(--page, #fff)";
+  const d = (points, closed = false) => "M" + points.map((p) => p[0].toFixed(2) + " " + p[1].toFixed(2)).join("L") + (closed ? "Z" : "");
+  const INK = "var(--ink)", SOFT = "var(--ink-2)", PHYSICS = "var(--physics)";
   const stroke = (color, width, extra) => ({ stroke: color, "stroke-width": width, "vector-effect": "non-scaling-stroke", "stroke-linejoin": "round", "stroke-linecap": "round", ...extra });
+  const along = (a, b, t) => [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
 
-  // One convex solid with its hidden lines removed: the outline filled with paper, then the edges
-  // that are on the silhouette or are sharp creases between two visible faces.
-  function solid(parent, project, { points, faces }, color = INK, width = 1.1) {
-    const centre = scale(points.reduce((a, b) => add(a, b)), 1 / points.length);
-    const flat = points.map((p) => project(p));
-    node("path", { d: d(hull(flat)), fill: PAPER, stroke: "none" }, parent);
-    const edges = new Map();
-    for (const face of faces) {
-      const [a, b, c] = face.map((i) => points[i]);
-      let normal = unit(cross(sub(b, a), sub(c, a)));
-      if (dot(normal, sub(a, centre)) < 0) normal = scale(normal, -1);
-      const front = dot(normal, sub(project.eye, a)) > 0;
-      face.forEach((i, k) => {
-        const j = face[(k + 1) % face.length];
-        const key = i < j ? `${i} ${j}` : `${j} ${i}`;
-        if (!edges.has(key)) edges.set(key, []);
-        edges.get(key).push({ front, normal });
-      });
-    }
-    let path = "";
-    for (const [key, [p, q]] of edges) {
-      const visible = p.front !== q.front || (p.front && q.front && dot(p.normal, q.normal) < 0.8);
-      if (visible) path += d(key.split(" ").map((i) => flat[i]), false);
-    }
-    node("path", { d: path, fill: "none", ...stroke(color, width) }, parent);
-  }
-
-  // Two blades, turned by `phase` in the plane of the rotor.
-  function propeller(parent, project, hub, axis, radius, phase, color) {
-    node("path", { d: d(ring(hub, axis, radius, 72).map((p) => project(p))), fill: "none", ...stroke("var(--ink-2)", 1, color ? { stroke: color } : { "stroke-opacity": 0.75 }) }, parent);
-    const [e, f] = [ring(hub, axis, 1, 4, phase)[0], ring(hub, axis, 1, 4, phase)[1]].map((p) => sub(p, hub));
-    const outline = [[0.06, 0.06], [0.3, 0.2], [0.55, 0.19], [0.82, 0.12], [0.97, 0.03], [0.95, -0.03], [0.7, -0.05], [0.4, -0.06], [0.06, -0.06]];
-    for (const side of [1, -1]) {
-      const blade = outline.map(([x, y]) => project(add(add(hub, e, side * x * radius), f, side * y * radius)));
-      node("path", { d: d(blade), fill: PAPER, ...stroke(color || INK, 1) }, parent);
-    }
-    solid(parent, project, frustum(add(hub, axis, -0.012), add(hub, axis, 0.014), 0.016, 0.01, 20), color || INK, 1);
-  }
-
-  // The hexarotor at pose (R, at), drawn far parts first so that near parts cover them.
-  // highlight: {rotor, color} draws one rotor in a colour. Returns {group, rotors, place, direction}.
-  function drone(parent, project, { R = LEVEL, at = [0, 0, 0], params = PARAMS, legs = true, highlight } = {}) {
-    const group = node("g", { class: "drone" }, parent);
-    const place = (p) => add(turn(R, p), at);
-    const placed = (s) => ({ points: s.points.map(place), faces: s.faces });
-    const list = rotors(params);
-    const items = [];
-    const item = (p, layer, draw) => items.push({ depth: project.depth(place(p)), layer, draw });
-    const put = (s, color, width) => (g) => solid(g, project, placed(s), color, width);
-
-    // Landing gear and battery are below the plates: always under the rest, seen from above.
-    if (legs) {
-      for (const side of [-1, 1]) {
-        const y = side * SIZE.skid, z = -SIZE.drop;
-        item([0, y, z], 0, put(frustum([-0.19, y, z], [0.19, y, z], 0.01, 0.01, 24), INK, 1));
-        for (const end of [-1, 1]) {
-          const top = [end * 0.07, side * 0.055, -0.02], foot = [end * 0.12, y, z];
-          item(scale(add(top, foot), 0.5), 0, put(frustum(top, foot, 0.009, 0.009, 24), INK, 1));
-        }
-      }
-      item([0, 0, -0.05], 1, put(box([0, 0, -0.053], [0.15, 0.075, 0.05])));
-    }
-    // Central body: two hexagonal plates, a core between them, the electronics on top.
-    item([0, 0, 0], 2, (g) => {
-      // ring() about +z starts from +y: the arms leave from the middle of the sides.
-      const hex = (z0, z1, r) => solid(g, project, placed(frustum([0, 0, z0], [0, 0, z1], r, r, 6)));
-      hex(-0.028, -0.016, 0.12);
-      hex(-0.016, 0.016, 0.075);
-      // The arms are clamped between the plates: the upper plate and the dome cover their roots.
-      for (const r of list) {
-        const end = [r.position[0] - 0.026 * r.radial[0], r.position[1] - 0.026 * r.radial[1], 0.004];
-        solid(g, project, placed(frustum(scale(r.radial, 0.075), end, 0.013, 0.013, 20)));
-      }
-      hex(0.016, 0.028, 0.12);
-      solid(g, project, placed(frustum([0, 0, 0.028], [0, 0, 0.074], 0.072, 0.044, 40)));
-    });
-    list.forEach((r, i) => {
-      const color = highlight?.rotor === i ? highlight.color : undefined;
-      const motorAt = (s) => add(r.position, r.axis, s);
-      // Motors come after the arms, so that every arm ends cleanly on the side of its motor.
-      item(r.position, 3, (g) => {
-        solid(g, project, placed(frustum(motorAt(-0.052), motorAt(0.006), 0.032, 0.032, 24)), color || INK);
-        solid(g, project, placed(frustum(motorAt(0.006), motorAt(SIZE.blade), 0.007, 0.007, 20)), color || INK, 1);
-        propeller(g, project, place(r.hub), turn(R, r.axis), SIZE.prop, SPIN[i] * DEG, color);
-      });
-    });
-    items.sort((a, b) => a.layer - b.layer || b.depth - a.depth);
-    for (const it of items) it.draw(group);
-    return { group, rotors: list, place, direction: (v) => turn(R, v) };
-  }
-
-  // ---------- figure: an SVG with labels placed over it in percent ----------
-  // math.labels holds pre-rendered KaTeX (dist/math.json). image: url of a render under the SVG.
-  function figure(host, { width, height, label, math, image }) {
+  // A still with an SVG and the labels over it, in percent. math.labels holds pre-rendered KaTeX.
+  function figure(host, math, stills, label) {
     const box = document.createElement("div");
     box.className = "drawingbox";
-    Object.assign(box.style, { position: "relative", width: "100%", aspectRatio: `${width} / ${height}` });
-    if (image) {
-      const img = document.createElement("img");
-      Object.assign(img, { src: image, alt: "" });
-      Object.assign(img.style, { position: "absolute", left: 0, top: 0, width: "100%", height: "100%" });
-      box.append(img);
-    }
-    const svg = node("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": label }, box);
-    Object.assign(svg.style, { position: "absolute", left: 0, top: 0, width: "100%", height: "100%", overflow: "visible" });
+    Object.assign(box.style, { position: "relative", width: "100%", aspectRatio: `${WIDTH} / ${HEIGHT}`, containerType: "inline-size" });
+    const img = document.createElement("img");
+    img.alt = "";
+    Object.assign(img.style, { position: "absolute", left: "0", top: "0", width: "100%", height: "100%" });
+    box.append(img);
+    const svg = node("svg", { viewBox: `0 0 ${WIDTH} ${HEIGHT}`, role: "img", "aria-label": label }, box);
+    Object.assign(svg.style, { position: "absolute", left: "0", top: "0", width: "100%", height: "100%", overflow: "visible" });
     host.append(box);
+    let spans = [];
 
-    const line = (a, b, { color = INK, width: w = 1.5, dash } = {}) =>
-      node("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], ...stroke(color, w, dash ? { "stroke-dasharray": dash } : {}) }, svg);
-    const arrow = (a, b, options = {}) => {
-      const { color = INK, head = 11 } = options;
-      const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-      const u = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
-      const base = [b[0] - u[0] * head, b[1] - u[1] * head];
-      line(a, base, options);
-      const wing = head * 0.34;
-      node("path", { d: d([b, [base[0] - u[1] * wing, base[1] + u[0] * wing], [base[0] + u[1] * wing, base[1] - u[0] * wing]]), fill: color, stroke: "none" }, svg);
-    };
-    const dotAt = (p, r = 2.6, color = INK) => node("circle", { cx: p[0], cy: p[1], r, fill: color }, svg);
-    // Label beside point p. side: where the label sits (n, s, e, w, ne, nw, se, sw, c).
-    const text = (p, tex, side = "e", gap = 5, color) => {
-      const x = side.includes("e") ? 1 : side.includes("w") ? -1 : 0;
-      const y = side.includes("s") ? 1 : side.startsWith("n") ? -1 : 0;
-      const span = document.createElement("span");
-      span.className = "mathlabel";
-      span.innerHTML = math.labels[tex];
-      Object.assign(span.style, {
-        position: "absolute",
-        left: `${(100 * (p[0] + x * gap)) / width}%`,
-        top: `${(100 * (p[1] + y * gap)) / height}%`,
-        transform: `translate(${-50 + 50 * x}%, ${-50 + 50 * y}%)`,
-        whiteSpace: "nowrap",
-        lineHeight: 1,
-      });
-      if (color) span.style.color = color;
-      box.append(span);
-      return span;
-    };
-    // Frame of three axes. axes: [{to: 3D point, tex, side, color}], from the 3D point `origin`.
-    const frame = (project, origin, axes, options = {}) => {
-      const o = project(origin);
-      for (const a of axes) {
-        const tip = project(a.to);
-        arrow(o, tip, { ...options, color: a.color || options.color || INK });
-        if (a.tex) text(tip, a.tex, a.side, a.gap);
-      }
-      dotAt(o, 2.6, options.color || INK);
-    };
-    return { box, svg, line, arrow, dot: dotAt, text, frame, node: (tag, attrs) => node(tag, attrs, svg) };
+    function clear(name) {
+      img.src = stills[name];
+      while (svg.firstChild) svg.firstChild.remove();
+      spans.forEach((s) => s.remove());
+      spans = [];
+    }
+    // Everything of one vector or frame: its lines and its labels carry the same data-term.
+    function term(name) {
+      const g = node("g", name ? { "data-term": name } : {}, svg);
+      const line = (points, { color = INK, width = THIN, dash, opacity } = {}) =>
+        node("path", { d: d(points), fill: "none", ...stroke(color, width, { ...(dash && { "stroke-dasharray": dash }), ...(opacity && { "stroke-opacity": opacity }) }) }, g);
+      const head = (from, tip, color, size) => {
+        const length = Math.hypot(tip[0] - from[0], tip[1] - from[1]) || 1;
+        const u = [(tip[0] - from[0]) / length, (tip[1] - from[1]) / length];
+        const base = [tip[0] - u[0] * size, tip[1] - u[1] * size], wing = size * 0.34;
+        node("path", { d: d([tip, [base[0] - u[1] * wing, base[1] + u[0] * wing], [base[0] + u[1] * wing, base[1] - u[0] * wing]], true), fill: color, stroke: "none" }, g);
+        return base;
+      };
+      // fade: share of the arrow, from its tail, that crosses the drone and is drawn faint.
+      const arrow = (a, b, { color = INK, width = THIN, size = width > THIN ? 10 : 8, fade = 0, dash } = {}) => {
+        const base = head(a, b, color, size);
+        const start = fade ? along(a, b, fade) : a;
+        if (fade) line([a, start], { color, width, dash, opacity: 0.25 });
+        line([start, base], { color, width, dash });
+      };
+      // A polyline with an arrowhead at its end: the sense of a rotation.
+      const turning = (points, { color = INK, width = MAIN, size = 10 } = {}) => {
+        const tip = points[points.length - 1];
+        let back = points.length - 2;
+        while (back > 0 && Math.hypot(tip[0] - points[back][0], tip[1] - points[back][1]) < size) back--;
+        head(points[back], tip, color, size);
+        line(points.slice(0, back + 1).concat([along(points[back], tip, 0.3)]), { color, width });
+      };
+      const dot = (p, color = INK, r = 2.2) => node("circle", { cx: p[0], cy: p[1], r, fill: color }, g);
+      // Label beside point p. side: where the label sits (n, s, e, w, ne, nw, se, sw, c).
+      const text = (p, tex, side = "e", { gap = 4, color } = {}) => {
+        const x = side.includes("e") ? 1 : side.includes("w") ? -1 : 0;
+        const y = side.includes("s") ? 1 : side.startsWith("n") ? -1 : 0;
+        const span = document.createElement("span");
+        span.className = "mathlabel";
+        if (name) span.setAttribute("data-term", name);
+        span.innerHTML = math.labels[tex];
+        Object.assign(span.style, {
+          position: "absolute",
+          left: `${(100 * (p[0] + x * gap)) / WIDTH}%`,
+          top: `${(100 * (p[1] + y * gap)) / HEIGHT}%`,
+          transform: `translate(${-50 + 50 * x}%, ${-50 + 50 * y}%)`,
+          whiteSpace: "nowrap",
+          lineHeight: "1",
+          fontSize: "clamp(14px, 2.3cqw, 26px)",
+          color: color || INK,
+        });
+        box.append(span);
+        spans.push(span);
+        return span;
+      };
+      return { g, line, arrow, turning, dot, text };
+    }
+    return { box, svg, img, clear, term };
   }
 
-  // ---------- the drone with its frames ----------
-  const FRAMES = {
-    width: 600,
-    height: 500,
-    pose: { R: attitude(0.07, -0.09), at: [0, 0, 0] },
-    // Drone centre and world origin, in viewBox units.
-    view: { pixels: 420, centre: [322, 246] },
-    origin: [92, 427],
-    rotor: 3,
-    ground: -0.19, // m below the centre: where the render puts its contact shadow
+  const setup = (name) => {
+    const spec = FIGURES[name];
+    const project = view(spec.view);
+    return { project, body: (p) => turn(spec.R, p), at: (p) => project(turn(spec.R, p)) };
   };
-  const LABEL = "The world frame, the position p of the drone, the body frame in its centre, and one rotor with its own frame and its thrust, tilted away from the vertical of the body.";
 
-  // style "line": the drone is drawn here. style "render": `image` is the still of the 3D model
-  // taken with the same view, and only the annotations are drawn.
-  function frames(host, math, { style = "line", image, params = PARAMS } = {}) {
-    const { width, height, pose } = FRAMES;
-    const project = view(FRAMES.view);
-    const fig = figure(host, { width, height, label: LABEL, math, image: style === "render" ? image : undefined });
-    const body = (p) => add(turn(pose.R, p), pose.at);
-    const hex = style === "line" ? drone(fig.svg, project, { ...pose, params }) : null;
-    const rotor = rotors(params)[FRAMES.rotor];
+  // Screen 2: where things are, and in which frame.
+  function frames(host, math, stills) {
+    const fig = figure(host, math, stills, "The world frame, the position p of the drone, the body frame in its centre, and the frame of one rotor, drawn just above it.");
+    fig.clear("frames");
+    const { project, body, at } = setup("frames");
+    const centre = at([0, 0, 0]);
 
-    // World frame and position.
-    const origin = project.at(...FRAMES.origin, 0);
-    fig.frame(project, origin, [
-      { to: add(origin, [0.25, 0, 0]), tex: "x_W", side: "e" },
-      { to: add(origin, [0, 0.25, 0]), tex: "y_W", side: "e" },
-      { to: add(origin, [0, 0, 0.25]), tex: "z_W", side: "n" },
-    ]);
-    fig.text(project(origin), "@FW", "sw", 9);
-    const centre = project(body([0, 0, 0])), start = project(origin);
-    fig.arrow(start, centre);
-    const mid = [start[0] + 0.3 * (centre[0] - start[0]), start[1] + 0.3 * (centre[1] - start[1])];
-    fig.text(mid, "@p", "nw", 4);
+    const world = fig.term("world");
+    const origin = project.at(76, 326, 0), o = project(origin);
+    // The heading of the world frame is free: chosen so that no axis runs along p.
+    const heading = attitude(0, 0, -20 * DEG);
+    for (const [axis, tex, side] of [[0, "x_W", "e"], [1, "y_W", "e"], [2, "z_W", "n"]]) {
+      const end = add(origin, turn(heading, LEVEL[axis]), 0.21);
+      world.arrow(o, project(end));
+      world.text(project(end), tex, side);
+    }
+    world.dot(o);
+    world.text(o, "@FW", "sw", { gap: 5 });
 
-    // Body frame.
-    fig.frame(project, body([0, 0, 0]), [
-      { to: body([0.7, 0, 0]), tex: "x_B", side: "e" },
-      { to: body([0, 0.68, 0]), tex: "y_B", side: "e" },
-      { to: body([0, 0, 0.42]), tex: "z_B", side: "n" },
-    ]);
-    fig.text([centre[0] + 27, centre[1] + 69], "@FB", "c", 0).classList.add("onpart");
+    const position = fig.term("position");
+    // Drawn from the centre backwards, so that the part crossing the drone is the faint one.
+    const reach = along(o, centre, 1);
+    position.line([o, along(o, centre, 0.68)]);
+    position.line([along(o, centre, 0.68), along(o, centre, 0.95)], { opacity: 0.3 });
+    position.arrow(along(o, centre, 0.93), reach, { size: 8 });
+    position.text(along(o, centre, 0.3), "@p", "nw", { gap: 3 });
 
-    // One rotor: its frame, the thrust along its own axis, and the body vertical for comparison.
-    const hub = body(rotor.hub);
-    const tangent = cross(rotor.axis, rotor.radial);
-    const short = (v, l) => body(add(rotor.hub, unit(v), l));
-    const out = sub(rotor.radial, scale(rotor.axis, dot(rotor.radial, rotor.axis)));
-    fig.frame(project, hub, [{ to: short(out, 0.22) }, { to: short(tangent, 0.2) }], { width: 1.2, head: 8 });
-    const vertical = project(body(add(rotor.hub, [0, 0, 1], 0.33)));
-    fig.line(project(hub), vertical, { color: "var(--ink-2)", width: 1, dash: "4 4" });
-    const tip = project(short(rotor.axis, 0.36));
-    fig.arrow(project(hub), tip, { color: "var(--physics)", head: 13 });
-    fig.dot(project(hub));
-    fig.text(tip, "@gammai", "e", 7, "var(--physics)");
-    fig.text(project(short(out, 0.22)), "@FA", "w", 11);
-    return { ...fig, project, drone: hex };
+    const frame = fig.term("body");
+    for (const [tip, tex, side, fade] of [[[0.68, 0, 0], "x_B", "e", 0.66], [[0, 0.66, 0], "y_B", "e", 0.27], [[0, 0, 0.4], "z_B", "n", 0.22]]) {
+      frame.arrow(centre, at(tip), { fade });
+      frame.text(at(tip), tex, side);
+    }
+    frame.dot(centre);
+    frame.text([centre[0] + 30, centre[1] + 66], "@FB", "c", { gap: 0 });
+
+    // The frame of rotor 4, moved up along its own axis so that it does not cover the rotor.
+    const r = rotors()[3];
+    const lifted = add(r.hub, r.axis, 0.15);
+    const own = fig.term("rotor");
+    const x = unit(sub(r.radial, scale(r.axis, dot(r.radial, r.axis)))), y = cross(r.axis, x);
+    const from = at(lifted);
+    own.line([at(r.hub), from], { color: SOFT, dash: "2 4" });
+    own.dot(at(r.hub), SOFT, 1.8);
+    for (const [axis, length, tex, side] of [[x, 0.2, "x_{A_i}", "nw"], [y, 0.2, "y_{A_i}", "w"], [r.axis, 0.19, "z_{A_i}", "n"]]) {
+      const tip = at(add(lifted, axis, length));
+      own.arrow(from, tip);
+      own.text(tip, tex, side);
+    }
+    own.dot(from);
+    own.text(from, "@FA", "e", { gap: 9 });
+    return { box: fig.box };
   }
 
-  return { VIEW, PARAMS, SIZE, SPIN, FRAMES, view, rotors, attitude, solid, frustum, box, drone, figure, frames };
+  // Screen 3: one counter-clockwise rotor, its thrust, and the torque it returns.
+  function rotor(host, math, stills) {
+    const fig = figure(host, math, stills, "One rotor turning counter-clockwise: the thrust along its axis, the air pushed down, and the reaction torque turning the drone clockwise.");
+    fig.clear("rotor");
+    const { at } = setup("rotor");
+    const m = rotorModel();
+
+    const air = fig.term("");
+    const side = unit(cross(m.axis, [Math.cos(-36 * DEG), Math.sin(-36 * DEG), 0]));
+    for (const s of [-0.105, 0.105]) {
+      const top = add(add(m.hub, side, s), m.axis, -0.02);
+      air.arrow(at(top), at(add(top, m.axis, -0.085)), { color: SOFT, size: 7, dash: "3 4" });
+    }
+
+    const thrust = fig.term("thrust");
+    const tip = at(add(m.hub, m.axis, 0.155));
+    thrust.arrow(at(m.hub), tip, { color: PHYSICS, width: MAIN, size: 12 });
+    thrust.dot(at(m.hub), PHYSICS, 2.5);
+    thrust.text(tip, "@gammai", "e", { gap: 8, color: PHYSICS });
+
+    const spin = fig.term("spin");
+    const around = m.spin.map(at);
+    spin.turning(around);
+    spin.text(around[around.length - 1], "@Omega", "nw", { gap: 7 });
+
+    const reaction = fig.term("reaction");
+    const back = m.reaction.map(at);
+    reaction.turning(back, { color: PHYSICS });
+    const low = back.reduce((a, b) => (b[0] > a[0] ? b : a));
+    reaction.text(low, "@taui", "e", { gap: 9, color: PHYSICS });
+    return { box: fig.box };
+  }
+
+  // Lengths in the drawings, metres per unit: thrusts and the total force have their own scales.
+  const PER_NEWTON = { thrust: 0.034, total: 0.0175 };
+
+  // Screen 4: six thrusts become one force and one torque.
+  function allocationFigure(host, math, stills, { tilted = true } = {}) {
+    const fig = figure(host, math, stills, "The six rotor thrusts, each along its own axis, and the force and torque they add up to. With tilted rotors a level drone can push sideways; with parallel rotors it cannot.");
+    function set(options) {
+      const name = options.tilted ? "allocation-tilted" : "allocation-parallel";
+      fig.clear(name);
+      const { at } = setup(name);
+      const e = example(options.tilted);
+      const centre = at([0, 0, 0]);
+
+      const thrust = fig.term("thrust");
+      rotors(e.params).forEach((r, i) => {
+        const tip = at(add(r.hub, r.axis, e.gamma[i] * PER_NEWTON.thrust));
+        thrust.arrow(at(r.hub), tip, { color: PHYSICS });
+        thrust.dot(at(r.hub), PHYSICS, 1.8);
+        thrust.text(tip, `@gamma{\\gamma_${i + 1}}`, (options.tilted ? ["nw", "n", "n", "n", "n", "w"] : ["ne", "n", "n", "n", "n", "nw"])[i], { gap: 3, color: PHYSICS });
+      });
+
+      const force = fig.term("actuation");
+      const tip = at(scale(e.force, PER_NEWTON.total));
+      // The body vertical, to see how far the force leans.
+      force.line([centre, at([0, 0, 0.55])], { color: SOFT, dash: "4 5" });
+      force.arrow(centre, tip, { color: PHYSICS, width: MAIN, size: 12 });
+      force.dot(centre, PHYSICS, 2.5);
+      force.text(tip, "@fa", "e", { gap: 7, color: PHYSICS });
+
+      const torque = fig.term("torque");
+      const axis = unit(e.torque), middle = scale(axis, 0.62);
+      torque.line([at(scale(axis, 0.52)), at(scale(axis, 0.72))], { color: PHYSICS, dash: "2 4" });
+      const ring = arc(middle, axis, 0.095, 150 * DEG, 270 * DEG).map(at);
+      torque.turning(ring, { color: PHYSICS });
+      torque.text([Math.max(...ring.map((p) => p[0])), at(middle)[1]], "@taua", "e", { gap: 7, color: PHYSICS });
+    }
+    set({ tilted });
+    return { box: fig.box, set };
+  }
+
+  // Screens 5 and 6: force moves it, torque turns it. One state (see state()); lengths are free:
+  // PER_FORCE metres per newton, torques and omega as arcs of one size around their own axis.
+  const PER_FORCE = 0.016;
+  function freebody(host, math, stills, { thrusts = false } = {}) {
+    const fig = figure(host, math, stills, "Free-body diagram: gravity, actuation force, external push, actuation and external torque, angular velocity and the gyroscopic term.");
+    fig.clear("freebody");
+    const { project, at } = setup("freebody");
+    const s = state();
+    const centre = project([0, 0, 0]);
+
+    if (thrusts) {
+      const thrust = fig.term("thrust");
+      rotors().forEach((r, i) => {
+        const tip = at(add(r.hub, r.axis, s.gamma[i] * 0.036));
+        thrust.arrow(at(r.hub), tip, { color: PHYSICS, size: 7 });
+        thrust.text(tip, `@gamma{\\gamma_${i + 1}}`, ["w", "n", "n", "n", "sw", "n"][i], { gap: 3, color: PHYSICS });
+      });
+    }
+
+    // Forces: world vectors from the centre of mass.
+    for (const [name, vector, tex, side, color, fade] of [
+      ["gravity", s.gravity, "-@m\\,@g\\,@zW", "w", PHYSICS, 0.2],
+      ["actuation", s.actuation, "@fa", "e", PHYSICS, 0.12],
+      ["push", s.push, "@fe", "s", INK, 0.2],
+    ]) {
+      const t = fig.term(name);
+      const tip = project(scale(vector, PER_FORCE));
+      t.arrow(centre, tip, { color, width: MAIN, size: 12, fade });
+      t.text(tip, tex, side, { gap: 6, color });
+    }
+    fig.term("").dot(centre, INK, 3);
+
+    // Torques and omega: body vectors, drawn as arcs around their axis.
+    for (const [name, vector, distance, tex, side, color] of [
+      ["torque", s.torque, 0.86, "@taua", "n", PHYSICS],
+      ["twist", s.twist, 0.66, "@taue", "n", INK],
+      ["gyro", s.gyro, 0.68, "-@omega\\times @J\\,@omega", "s", PHYSICS],
+      ["omega", s.omega, 0.62, "@omega", "e", INK],
+    ]) {
+      const t = fig.term(name);
+      const axis = unit(vector), middle = scale(axis, distance);
+      t.line([at(scale(axis, distance - 0.12)), at(scale(axis, distance + 0.12))], { color, dash: "2 5", opacity: 0.7 });
+      const ring = arc(middle, axis, 0.1, 150 * DEG, 280 * DEG).map(at);
+      t.turning(ring, { color });
+      const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);
+      const beside = { n: [at(middle)[0], Math.min(...ys)], s: [at(middle)[0], Math.max(...ys)], e: [Math.max(...xs), at(middle)[1]] };
+      t.text(beside[side], tex, side, { gap: 6, color });
+    }
+    return { box: fig.box };
+  }
+
+  return {
+    VIEW, PARAMS, SIZE, SPIN, FIGURES, WIDTH, HEIGHT, view, rotors, attitude, matrix, example, state, arc, rotorModel,
+    frames, rotor, allocation: allocationFigure, freebody,
+  };
 })();
 if (typeof module !== "undefined") module.exports = Drawing;

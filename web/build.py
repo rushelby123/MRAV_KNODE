@@ -4,6 +4,7 @@ JavaScript physics, the parameters of the Python simulators and every model in w
 The equations are rendered beforehand by web/explainer/build.mjs, which writes web/explainer/dist/.
 """
 
+import base64
 import json
 from dataclasses import asdict
 from pathlib import Path
@@ -24,6 +25,7 @@ SCRIPTS = (
     "lab.js",
     "charts.js",
     "explainer/diagram.js",
+    "explainer/drawing.js",
     "explainer/explainer.js",
     "app.js",
 )
@@ -96,7 +98,11 @@ def explainer(page: str) -> str:
     for name, path in {"MATH": "dist/math.json", "DIAGRAM_DATA": "diagram.json"}.items():
         data = json.dumps(json.loads((here / path).read_text()), separators=(",", ":"))
         page = page.replace(f"/*__{name}__*/null", data.replace("</", "<\\/"), 1)
-    return page
+    stills = {
+        p.stem: "data:image/webp;base64," + base64.b64encode(p.read_bytes()).decode()
+        for p in sorted((here / "stills").glob("*.webp"))
+    }
+    return page.replace("/*__STILLS__*/null", json.dumps(stills), 1)
 
 
 def build() -> str:

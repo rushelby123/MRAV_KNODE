@@ -27,7 +27,6 @@ html { scroll-behavior: smooth; scroll-padding-top: 64px; }
 .explain .links { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 10px 0 26px; }
 .nowrap { white-space: nowrap; }
 .aside { border-left: 2px solid var(--ink); padding-left: 16px; margin: 22px 0 !important; }
-.step { padding: 24px 0 40px; }
 .drawing { margin: 0; min-width: 0; }
 .drawing figcaption { font-size: 1rem; line-height: 1.5; color: var(--ink-2); margin-top: 10px; max-width: 34em; }
 .canvas { position: relative; container-type: inline-size; }
@@ -37,9 +36,6 @@ html { scroll-behavior: smooth; scroll-padding-top: 64px; }
 .canvas text.strong { font-weight: 600; }
 @container (max-width: 430px) { .canvas text { font-size: 22px; } }
 .canvas .mathlabel { position: absolute; transform: translate(-50%, -50%); font-size: clamp(14px, 3.4cqw, 18px); line-height: 1; white-space: nowrap; }
-.rotor { cursor: pointer; }
-.rotor:focus { outline: none; }
-.rotor:focus-visible .hit { stroke: var(--focus); stroke-width: 2; }
 table.marks { border-collapse: collapse; width: 100%; font-size: 1em; }
 .marks th, .marks td { text-align: left; padding: 9px 0; }
 .marks td:first-child { white-space: nowrap; padding-right: 26px; width: 1%; }
@@ -47,22 +43,42 @@ table.marks { border-collapse: collapse; width: 100%; font-size: 1em; }
 .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 48px; margin-bottom: 28px; }
 .three .big { font-size: 1.7em; line-height: 1.3; }
 .three p + p { margin-top: 2px; }
-.assumptions { margin-top: 18px; font-size: 1rem; line-height: 1.55; }
-.assumptions summary { color: var(--ink-2); }
-.assumptions ul { margin: 8px 0 0; padding-left: 20px; }
-.assumptions li + li { margin-top: 5px; }
-.assumptions > p { margin-top: 8px; max-width: 40em; }
-.symbols { font-size: .95rem; line-height: 1.45; min-width: 720px; margin-top: 10px; }
-.symbols th, .symbols td { text-align: left !important; vertical-align: top; }
-.symbols th { color: var(--ink); font-weight: 400; }
-.symbols thead th { font-weight: 600; color: var(--ink-2); }
-.eq { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; align-items: center; margin: 24px 0; }
+.notes { margin-top: 18px; font-size: 1rem; line-height: 1.55; }
+.notes summary { color: var(--ink-2); }
+.notes ul { margin: 8px 0 0; padding-left: 20px; }
+.notes li + li { margin-top: 5px; }
+.notes > p { margin-top: 8px; max-width: 40em; }
+.eq { margin: 24px 0; }
 .eqbox { overflow-x: auto; overflow-y: hidden; padding: 6px 2px; }
 .eqbox .katex-display { margin: 0; text-align: left; }
 .eqbox .katex-display > .katex { text-align: left; font-size: 1.25em; }
-.eqside { display: flex; flex-direction: column; align-items: flex-end; font-size: .9rem; line-height: 1.4; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.eqpaper { white-space: nowrap; }
 .katex { font-size: 1.06em; }
+/* A screen: a title, one sentence, a figure, an equation. */
+.screen { padding: 72px 0 24px; text-align: center; }
+.screen .one { font-size: 1.25em; color: var(--ink-2); margin: 6px auto 20px; }
+.screen .drawing { max-width: 860px; margin: 0 auto; }
+.screen .eqbox .katex-display, .screen .eqbox .katex-display > .katex { text-align: center; }
+.screen .pair { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 72px; }
+.screen .pair .eq { max-width: 100%; }
+.screen .pair.aside { border: 0; padding: 0; color: var(--ink-2); font-size: 1rem; }
+.screen .pair.aside p { margin: 0; }
+.screen .choice { margin: 0 auto 4px; }
+.eq.star .eqbox .katex-display > .katex { font-size: 1.45em; }
+.eq.small .eqbox .katex-display > .katex { font-size: 1.05em; }
+.eq.small { margin: 14px 0; }
+.origin { color: var(--ink-2); font-size: 1rem; }
+.screen .notes { text-align: left; max-width: 46rem; margin: 28px auto 0; }
+.notes .eqbox .katex-display > .katex { font-size: 1.05em; }
+.notes table { border-collapse: collapse; font-size: .95rem; font-variant-numeric: tabular-nums; margin: 10px 0; }
+.notes td, .notes th { padding: 3px 8px; text-align: right; border-bottom: 1px solid var(--line); }
+.notes th:first-child { text-align: left; font-weight: 400; color: var(--ink-2); white-space: nowrap; }
+/* A chosen term stays, the others fade, in the equation and in the drawing. */
+.terms [data-term] { transition: opacity .15s; }
+.terms .katex-html [data-term] { cursor: pointer; pointer-events: auto; border-radius: 3px; }
+/* The words under the braces, the braces and the operators select the term too. */
+.terms .katex-html [data-term] :is(.text, .stretchy, .mop, .mopen, .mclose, .mbin) { pointer-events: auto; }
+.picking [data-term]:not(.lit) { opacity: .22; }
+@media (prefers-reduced-motion: reduce) { .terms [data-term] { transition: none; } }
 /* Formulas are ink. Colour appears only where it is being explained. */
 .coloured [data-role=physics] { color: var(--physics); }
 .coloured [data-role=learned] { color: var(--learned); }
@@ -82,11 +98,6 @@ table.marks { border-collapse: collapse; width: 100%; font-size: 1em; }
 #key header { position: sticky; top: 0; background: var(--surface); display: flex; gap: 8px; padding: 14px; border-bottom: 1px solid var(--line); }
 #key input { flex: 1; min-width: 0; }
 #key article { display: grid; grid-template-columns: 74px 1fr; gap: 4px 10px; padding: 11px 14px; border-bottom: 1px solid var(--line); }
-.matrix { display: grid; grid-template-columns: auto repeat(6, minmax(0, 1fr)); font-variant-numeric: tabular-nums; font-size: 15px; line-height: 1.5; margin-top: 10px; }
-.matrix > * { padding: 4px 4px; text-align: right; border-bottom: 1px solid var(--line); }
-.matrix .rowname { text-align: left; color: var(--ink-2); white-space: nowrap; }
-.matrix button { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; font-weight: 600; background: none; padding: 4px 4px; }
-.matrix .on { background: var(--flat); color: var(--physics); font-weight: 600; }
 .choice { max-width: 340px; font-size: 1rem; }
 @media (max-width: 900px) {
   .cols { grid-template-columns: minmax(0, 1fr); }
@@ -94,10 +105,12 @@ table.marks { border-collapse: collapse; width: 100%; font-size: 1em; }
   .chapter.first { padding-top: 28px; }
 }
 @media (max-width: 600px) {
-  .eq { grid-template-columns: minmax(0, 1fr); margin: 18px 0; }
-  .eqside { flex-direction: row; gap: 10px; }
-  .eqbox .katex-display > .katex { font-size: 1.12em; }
+  .eq { margin: 18px 0; }
+    .eqbox .katex-display > .katex { font-size: 1.12em; }
+  .screen .eqbox .katex-display { text-align: left; width: max-content; margin: 0 auto; }
+  .eq.star .eqbox .katex-display > .katex { font-size: 1.15em; }
   .three { grid-template-columns: minmax(0, 1fr); }
-  .matrix { font-size: 14px; }
-  .matrix .unit { display: none; }
 }
+#physics-model .drawing { max-width: 640px; }
+/* The hidden text for screen readers must not leak a line on the drawing. */
+.katex .katex-mathml { clip-path: inset(50%); }

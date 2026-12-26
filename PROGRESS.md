@@ -75,3 +75,16 @@ Plan: `KNODE_LAB_PLAN.md`. Contracts: `docs/interfaces.md`. Branch: `feature/kno
   hover chart, attitude in the verdict, the push in the video.
 - Not covered by a test: the ground check while generating flights, the size of the quadrotor push, the length of the
   closed-loop average, the flights on which the lag is scored, a shift of one sample in the voltage.
+
+## Talk companion
+
+| Step | State |
+| --- | --- |
+| 1. Screens 5, 6 and 9 | done, equations only on 7 to 9 |
+| 2. Drawings in style B, screens 2 to 6 | done |
+| 3. Review of the expanded model, frames, signs | done: no sign error, one wrong citation and some texts corrected |
+| Stop: the author looks at screens 2 to 6 | waiting |
+| 4. Screens 1, 7, 8, 10 and less text | to do |
+| 5. Diagrams 11 to 13, in steps | to do |
+| 6. Talk mode | to do |
+| 7. Final check | to do |

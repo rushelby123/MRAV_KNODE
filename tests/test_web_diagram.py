@@ -13,7 +13,7 @@ EXPLAINER = Path(__file__).parents[1] / "web" / "explainer"
 DATA = json.loads((EXPLAINER / "diagram.json").read_text())
 SYMBOLS = json.loads((EXPLAINER / "content.json").read_text())["symbols"]
 # "reality" and "learning" are still to be written: the page links only to sections that exist.
-SECTIONS = {"problem", "notation", "physics-model", "reality", "architecture", "learning"}
+SECTIONS = {"physics-model", "reality", "network", "knode", "architecture"}
 STATUS = {"measured", "estimated", "predicted", "commanded", "unknown", "training"}
 KINDS = {"block", "integrator", "store", "mux", "sum", "gain", "switch"}
 # viewBox of the wide training view before the revision (commit f79741b).

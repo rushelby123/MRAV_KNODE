@@ -18,6 +18,11 @@ def skew(a):
     return np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])
 
 
+def turn_about(axis, angle):
+    cross = skew(axis)
+    return np.eye(3) + np.sin(angle) * cross + (1 - np.cos(angle)) * cross @ cross
+
+
 def random_state(rng):
     q = rng.normal(size=4)
     return np.concatenate([rng.normal(size=6), q / np.linalg.norm(q), 2 * rng.normal(size=3)])
@@ -30,9 +35,7 @@ def page_allocation(params, rot):
         k, angle = (-1 if i % 2 == 0 else 1), i * np.pi / 3
         about_arm = np.array([np.cos(angle), np.sin(angle), 0.0])
         tilt = k * params.tilt  # rotation about the arm of the rotor
-        cross = skew(about_arm)
-        tilted = np.eye(3) + np.sin(tilt) * cross + (1 - np.cos(tilt)) * cross @ cross
-        axis = tilted @ Z
+        axis = turn_about(about_arm, tilt) @ Z
         lever = params.arm * about_arm
         torque = (skew(lever) + k * params.c_t / params.c_f * np.eye(3)) @ axis
         columns.append(np.concatenate([rot @ axis, torque]))
@@ -65,6 +68,33 @@ def test_allocation_and_model_match_the_code(seed):
     step = 1e-6
     ahead, behind = (quat_to_matrix(x[6:10] + s * step * dx[6:10]) for s in (1, -1))
     assert np.allclose((ahead - behind) / (2 * step), rot @ skew(x[10:13]), atol=1e-7)
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_the_model_written_out_equals_the_compact_one(seed):
+    """Screen 6 of the page: every term of f~ on its own, against M^-1 (-h + G gamma + w_e)."""
+    rng = np.random.default_rng(100 + seed)
+    params, x, speed = HexaParams(), random_state(rng), rng.uniform(-60, 60, 6)
+    rot, omega, push, twist = (
+        quat_to_matrix(x[6:10]),
+        x[10:13],
+        rng.normal(size=3),
+        rng.normal(size=3),
+    )
+    gamma = params.c_f * np.abs(speed) * speed
+    mass, inertia, gravity = NOMINAL.mass, np.diag(NOMINAL.inertia), NOMINAL.gravity
+    force, torque = np.zeros(3), np.zeros(3)
+    for i in range(6):
+        k, angle = (-1 if i % 2 == 0 else 1), i * np.pi / 3
+        about_arm, c_d = np.array([np.cos(angle), np.sin(angle), 0.0]), params.c_t / params.c_f
+        axis = turn_about(about_arm, k * params.tilt) @ Z
+        force += gamma[i] * axis
+        torque += gamma[i] * (skew(params.arm * about_arm) + k * c_d * np.eye(3)) @ axis
+    upper = -gravity * Z + rot @ force / mass + push / mass
+    lower = np.linalg.solve(inertia, torque - np.cross(omega, inertia @ omega) + twist)
+    w_a = page_allocation(params, rot) @ gamma
+    compact = ftilde(NOMINAL, x, w_a, np.concatenate([push, twist]))
+    assert np.allclose(np.concatenate([upper, lower]), compact, rtol=1e-12, atol=1e-10)
 
 
 def test_residual_becomes_an_acceleration_in_one_place():

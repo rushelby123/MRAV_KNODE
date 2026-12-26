@@ -6,3 +6,5 @@
 - Added the real and nominal quadrotor simulators.
 - Added the web page, with the same physics and parameters as the Python simulators.
 - Added the `knode` library: hybrid model, RK4, multi-step training, and a pendulum example.
+- Added the battery experiment, its results, and the trained model in the web page.
+- Added ROS 2 nodes to record flights, convert rosbags and predict in real time.

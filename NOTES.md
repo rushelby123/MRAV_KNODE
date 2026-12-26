@@ -1,5 +1,23 @@
 # Working notes
 
+## Status
+
+**Works**
+- Simulators, library, web page and battery experiment, all covered by tests.
+- ROS 2 chain in a `ros:jazzy-ros-base` container with the simulated drone: 6000 messages recorded,
+  converted with at most 0.7 mm of position error, predictions 0.1 s ahead at 20 Hz with a mean
+  error of 4 mm and at most 27 ms of computation.
+
+**Does not work well**
+- Predictions 2 s ahead: 1.5 m of error with the best model, about 9 m on aggressive flight.
+- With the two branches of the paper the network is worse than the physics alone at 2 s (see below).
+- At full charge in hover the network is slightly worse than the physics, which is exact there.
+
+**Not tried**
+- A real drone, or real logs. ROS 2 outside the container. Browsers other than Chrome.
+
+**Open the page**: open `web/index.html` in a browser. Rebuild it with `uv run python web/build.py`.
+
 ## Way of working
 
 - Derived from the author's earlier Python libraries: `src/<package>`, `tests/`, `docs/`, `examples/`,
@@ -33,7 +51,8 @@ This project starts from the choices of the paper.
 
 - **Loss.** The integral in eq. 21 contains a Dirac delta at the sampling times, so it reduces to the
   mean squared error over the samples of the horizon. That is the form implemented here.
-- **Separate branches** for translation and rotation: optional in the library.
+- **Separate branches** for translation and rotation: optional in the library. The results suggest
+  leaving rotation to the physics as long as the motor lag is not modelled.
 - **Name**: `knode` is provisional.
 - **Repository**: the library lives in `MRAV_KNODE` on a branch; the paper code is in `paper/`.
 
@@ -60,3 +79,26 @@ This project starts from the choices of the paper.
 - `Branch` covers both the separate translation/rotation networks of the paper and the choice of
   which states are read and corrected.
 - Training uses one CPU thread by default: twelve threads were five times slower on these sizes.
+
+## Battery experiment
+
+- **Shortcut in the data.** In a steady closed-loop flight thrust equals weight, so the command alone
+  reveals the charge and a network without voltage looks better than it is. The commands are
+  therefore perturbed during every flight.
+- **No information from the future.** The voltage is frozen when the prediction starts. The table with
+  the voltage measured along the horizon is separate; the difference is small.
+- **Why the network fails at 2 s.** On separate flights, the learned derivative of the angular
+  acceleration with respect to the body rates is about +2.6 1/s, while the true one is -0.24 1/s. The
+  motor lag is a hidden state and, in closed loop, it is correlated with the body rates: the network
+  explains it as negative damping, which grows exponentially. Switching off the rotation branch took
+  the error at 2 s from 5.1 to 1.3 m on those flights.
+- The "translation only" model was added after that diagnosis, and it is the one in the page. The
+  other four rows are the comparison planned from the start.
+- Possible next step: estimate the motor speed as an extra state, or give the network past commands.
+- Training stops by itself after 50-150 epochs, in 1 to 7 minutes per model with nine in parallel.
+
+## ROS 2
+
+- `ros2/try_in_docker.sh` runs the whole chain. The container has no network access, mounts the
+  repository read-only, and uses the packages of the project environment, so nothing is installed.
+- Messages are synchronized on their own stamps, not on arrival time.

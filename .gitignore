@@ -10,3 +10,6 @@ __pycache__/
 !docs/images/*.png
 /runs/
 .claude/worktrees/
+
+# Material that must stay on this computer
+private/

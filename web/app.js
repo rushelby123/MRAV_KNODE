@@ -789,14 +789,19 @@
   apply();
   drawRuns();
 
+  // Nothing moves, and nothing is computed, while the simulator is off the screen.
+  let onScreen = false;
+  new IntersectionObserver(([entry]) => { onScreen = entry.isIntersecting; previous = null; }, { threshold: 0.15 }).observe($("stage"));
+
   function frame(now) {
+    requestAnimationFrame(frame);
+    if (!onScreen) return;
     const elapsed = previous === null ? 0 : Math.min((now - previous) / 1000, 0.05);
     previous = now;
     if (playing && !run.stopped) advance(elapsed);
     drawScene();
     if (playing && now - lastText > 300) { drawText(); lastText = now; }
     if (playing && now - lastChart > 200) { drawMissingChart(); lastChart = now; }
-    requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 

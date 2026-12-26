@@ -48,6 +48,36 @@ was not tested.
 - Preset D follows eq. 28 of the paper (drag and rotor friction on the real drone); the thesis code puts the drag in
   the model instead.
 
+## Page: clarifications of the paper's notation
+
+For Gabriele. The page keeps the symbols of the paper. These points make them exact; none is an error in the results.
+
+1. Eq. (10) leaves `w_e` out of the arguments of `f~`, but uses it on the right: the page writes it.
+2. `M`, `h`, `G` are true in (2)-(8) and nominal from (10) on. The page says so at each symbol.
+3. Eq. (16) and (17) add a vector to a state that contains `R`. The page writes `v` and `R` apart: the network has six
+   outputs and never touches the attitude.
+4. `R` stays a rotation here because the quaternion is normalised after each step. The published code does not
+   project it back.
+5. The loss (21) is written on the whole state. The published code at `5e86b7e` compares velocities only, without
+   weights. The code now in `paper/` adds an inverse-dynamics error (`KNODE_library.py:649-655`), so it is no longer (21).
+   This lab compares velocities, each divided by its typical change in one sample.
+6. `phi` can depend on anything, `phi_theta` in (29) only on velocity and thrust. The text before (29) also lists
+   `f_e` and `tau_e` as inputs, the equation does not. The published network does read them.
+7. With wrong mass or inertia, `phi` has a part proportional to `w_e` that flights without a push cannot teach. With
+   MG-1 a perfect network still reads force 2.5% too small and torque 3.5% too large.
+8. The time constant is written `1/K_I`, because `tau` is a torque.
+9. Eq. (26a) has `w_e` where the observer uses its estimate; (27) has `w_B` for `w_a`, and starts from zero momentum.
+10. Eq. (28) has a plus sign. It fits the thesis code, where the drag is in the model. In this lab the drag is on the real
+    drone, so its sign is opposite.
+11. `c_d` is 0.0203 m in the paper; the code divides it by `c_f` and gets 17.3 m. Read as printed, `c_f` never enters
+    `G`, and its error in table I would do nothing. The drawing of step 2 uses the paper, the simulator the code.
+12. The learned models of the lab read body velocity and give a body wrench `r`; `phi_theta = M^-1 blkdiag(R, I) r`
+    (`knode_drone.rigid.residual_acceleration`). So they also depend on `R`, unlike (29).
+
+**Observer table** (`results/observer.md`). The first numbers are reproduced within 5% with an Euler step, except two tiny
+cells in free flight: the torque of NeMO (0.0065 against 0.007 N m) and the force with the linear residual (0.0002 N with
+RK4, 0.008 with Euler, against 0.002). Tests 0-3 include test 0, equal to a training flight: the page uses tests 1-3.
+
 ## Lab: choices
 
 - **Renderer**: Three.js, bundled in the page. It reaches 60 fps on an integrated GPU, the page and the video share the

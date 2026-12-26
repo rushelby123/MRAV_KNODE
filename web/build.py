@@ -1,5 +1,8 @@
-"""Assemble web/index.html: one self-contained page with the 3D scene, the JavaScript physics,
-the parameters of the Python simulators and every model in web/models/."""
+"""Assemble web/index.html: one self-contained page with the explanation, the 3D scene, the
+JavaScript physics, the parameters of the Python simulators and every model in web/models/.
+
+The equations are rendered beforehand by web/explainer/build.mjs, which writes web/explainer/dist/.
+"""
 
 import json
 from dataclasses import asdict
@@ -20,6 +23,8 @@ SCRIPTS = (
     "quadrotor.js",
     "lab.js",
     "charts.js",
+    "explainer/diagram.js",
+    "explainer/explainer.js",
     "app.js",
 )
 # Used until a trained quadrotor model is shipped: its setup is then the default.
@@ -77,8 +82,25 @@ def lab_data() -> dict:
     }
 
 
+def explainer(page: str) -> str:
+    """Put the explanation in the page: styles, rendered sections, math and diagram data."""
+    here = HERE / "explainer"
+    styles = {
+        "KATEX": "dist/katex.css",
+        "EXPLAINER": "explainer.css",
+        "DIAGRAM": "diagram.css",
+    }
+    for name, path in styles.items():
+        page = page.replace(f"/*__{name}_CSS__*/", (here / path).read_text(), 1)
+    page = page.replace("<!--__EXPLAINER__-->", (here / "dist/explainer.html").read_text(), 1)
+    for name, path in {"MATH": "dist/math.json", "DIAGRAM_DATA": "diagram.json"}.items():
+        data = json.dumps(json.loads((here / path).read_text()), separators=(",", ":"))
+        page = page.replace(f"/*__{name}__*/null", data.replace("</", "<\\/"), 1)
+    return page
+
+
 def build() -> str:
-    page = (HERE / "template.html").read_text()
+    page = explainer((HERE / "template.html").read_text())
     for name in SCRIPTS:
         code = (HERE / name).read_text().replace("</script", "<\\/script")
         page = page.replace(f"/*__{Path(name).stem.upper()}__*/", code, 1)

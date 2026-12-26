@@ -76,6 +76,18 @@ def rigid_body(x, wrench, mass, inertia, gravity, world_force=None):
     return xp.concatenate([x[..., 3:6], dv, *dq, dw], -1)
 
 
+def residual_acceleration(dynamics, q, r):
+    """phi_theta of the paper from the residual of this project: phi_theta = M^-1 blkdiag(R, I) r.
+
+    `r` is a body-frame wrench [N, N m], the paper adds an acceleration: linear part in the world
+    frame [m/s^2], angular part in the body frame [rad/s^2]. `M` holds the nominal parameters of
+    `dynamics`. This is the only place where the two conventions meet.
+    """
+    force, torque = to_world(q, r[..., :3]), r[..., 3:]
+    parts = [force / dynamics.mass, torque / like(dynamics.inertia, r)]
+    return _backend(r).concatenate(parts, -1)
+
+
 class ModelDynamics:
     """f(x, u, w_ext, residual) = x_dot of the physics model, as in docs/interfaces.md, section 1.
 

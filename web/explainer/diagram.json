@@ -1,0 +1,1128 @@
+{
+ "views": {
+  "training": {
+   "title": "Training",
+   "message": [
+    "Measurements",
+    " come from the real drone, ",
+    "predictions",
+    " come from the model, and their ",
+    "difference",
+    " teaches the network."
+   ],
+   "regions": [
+    {
+     "id": "world",
+     "name": "Physical world"
+    },
+    {
+     "id": "offline",
+     "name": "Offline: training"
+    }
+   ],
+   "frames": [
+    {
+     "id": "knode",
+     "name": "KNODE model",
+     "tex": "@fhat"
+    }
+   ],
+   "order": [
+    "drone",
+    "flights",
+    "logs",
+    "x_init",
+    "u_ftilde",
+    "u_phi",
+    "ftilde",
+    "ftilde_sum",
+    "phitheta",
+    "phi_sum",
+    "sum",
+    "accel",
+    "rk4",
+    "xhat_ftilde",
+    "xhat_phi",
+    "prediction",
+    "measurement",
+    "compare",
+    "error",
+    "loss",
+    "gradient"
+   ],
+   "blocks": [
+    {
+     "id": "drone",
+     "name": "Real drone, past flights",
+     "kind": "block",
+     "tex": "@we = \\mathbf{0}",
+     "role": "The real drone, with dynamics f, flew these trajectories with nothing touching it.",
+     "color": "real",
+     "section": "reality",
+     "locked": false
+    },
+    {
+     "id": "logs",
+     "name": "Flight logs",
+     "kind": "block",
+     "tex": "(@x,\\,@u)",
+     "role": "Stored measurements and thrusts, sampled every 4 ms. Each prediction starts from one sample.",
+     "color": "real",
+     "section": "learning",
+     "locked": false
+    },
+    {
+     "id": "ftilde",
+     "name": "First-principles model",
+     "kind": "block",
+     "tex": "@ftilde(@vhat,@Rhat,@u,\\mathbf{0})",
+     "role": "The equations of motion with nominal parameters.",
+     "color": "physics",
+     "section": "physics-model",
+     "locked": true,
+     "note": "not trained"
+    },
+    {
+     "id": "phitheta",
+     "name": "Neural network",
+     "kind": "block",
+     "tex": "@phitheta(@vhat,@u)",
+     "role": "Predicts the acceleration that the first-principles model misses. Training changes its weights, and nothing else.",
+     "color": "learned",
+     "section": "learning",
+     "locked": false,
+     "note": "trained"
+    },
+    {
+     "id": "sum",
+     "name": "Sum",
+     "kind": "sum",
+     "tex": "@fhat = @ftilde + @phitheta",
+     "role": "Adds the learned acceleration to the physics one. The result is the KNODE model.",
+     "color": "learned",
+     "section": "learning",
+     "locked": false
+    },
+    {
+     "id": "rk4",
+     "name": "Runge-Kutta integrator",
+     "kind": "integrator",
+     "tex": "@xhat(t+@Ts)",
+     "role": "Turns accelerations into the next state with fourth-order Runge-Kutta steps, and adds the exact attitude kinematics.",
+     "color": "none",
+     "section": "learning",
+     "locked": false
+    },
+    {
+     "id": "compare",
+     "name": "Comparison",
+     "kind": "sum",
+     "tex": "@v{\\boldsymbol{v}_{i+s}} - @vhat{\\hat{\\boldsymbol{v}}_{i+s}}",
+     "role": "Subtracts the predicted velocities from the measured ones, at the same instant. The code compares linear and angular velocity; the attitude counts through its effect on them.",
+     "color": "none",
+     "section": "learning",
+     "locked": false
+    },
+    {
+     "id": "loss",
+     "name": "Loss",
+     "kind": "block",
+     "tex": "@L(@theta)",
+     "role": "Weights the velocity errors, squares them and averages them over the horizon and over the samples.",
+     "color": "none",
+     "section": "learning",
+     "locked": false
+    }
+   ],
+   "wires": [
+    {
+     "id": "flights",
+     "from": "drone",
+     "to": "logs",
+     "tex": "@x,\\,@u",
+     "meaning": "State and rotor thrusts recorded on past flights.",
+     "unit": "m/s, rad/s, - (attitude); N",
+     "status": "measured",
+     "color": "real",
+     "style": "signal"
+    },
+    {
+     "id": "x_init",
+     "from": "logs",
+     "to": "rk4",
+     "tex": "@x{\\boldsymbol{x}_i}",
+     "meaning": "Measured state at sample i: the initial state of the prediction.",
+     "unit": "m/s, rad/s; attitude: -",
+     "status": "measured",
+     "color": "real",
+     "style": "signal"
+    },
+    {
+     "id": "u_ftilde",
+     "from": "logs",
+     "to": "ftilde",
+     "tex": "@u",
+     "meaning": "Rotor thrusts recorded from sample i on, the input of the model. The paper assumes they are known accurately.",
+     "unit": "N",
+     "status": "commanded",
+     "color": "real",
+     "style": "signal",
+     "net": "u"
+    },
+    {
+     "id": "u_phi",
+     "from": "logs",
+     "to": "phitheta",
+     "tex": "@u",
+     "meaning": "The same rotor thrusts, read by the network.",
+     "unit": "N",
+     "status": "commanded",
+     "color": "real",
+     "style": "signal",
+     "net": "u"
+    },
+    {
+     "id": "ftilde_sum",
+     "from": "ftilde",
+     "to": "sum",
+     "tex": "@ftilde(@xhat,@u)",
+     "meaning": "Acceleration according to physics alone.",
+     "unit": "m/s², rad/s²",
+     "status": "estimated",
+     "color": "physics",
+     "style": "signal",
+     "sign": "+"
+    },
+    {
+     "id": "phi_sum",
+     "from": "phitheta",
+     "to": "sum",
+     "tex": "@phitheta(@vhat,@u)",
+     "meaning": "Correction of the acceleration given by the network.",
+     "unit": "m/s², rad/s²",
+     "status": "estimated",
+     "color": "learned",
+     "style": "signal",
+     "sign": "+"
+    },
+    {
+     "id": "accel",
+     "from": "sum",
+     "to": "rk4",
+     "tex": "@vhat{\\dot{\\hat{\\boldsymbol{v}}}} = @fhat",
+     "meaning": "Acceleration according to the KNODE model.",
+     "unit": "m/s², rad/s²",
+     "status": "estimated",
+     "color": "learned",
+     "style": "signal"
+    },
+    {
+     "id": "xhat_ftilde",
+     "from": "rk4",
+     "to": "ftilde",
+     "tex": "@xhat",
+     "meaning": "Predicted state, fed back to the physics model.",
+     "unit": "m/s, rad/s; attitude: -",
+     "status": "estimated",
+     "color": "learned",
+     "style": "signal",
+     "net": "xhat"
+    },
+    {
+     "id": "xhat_phi",
+     "from": "rk4",
+     "to": "phitheta",
+     "tex": "@xhat",
+     "meaning": "Predicted state, fed back to the network, which reads only its velocity part.",
+     "unit": "m/s, rad/s; attitude: -",
+     "status": "estimated",
+     "color": "learned",
+     "style": "signal",
+     "net": "xhat"
+    },
+    {
+     "id": "measurement",
+     "from": "logs",
+     "to": "compare",
+     "tex": "@x{\\boldsymbol{x}_{i+s}}",
+     "meaning": "Measured state s samples after the initial one.",
+     "unit": "m/s, rad/s; attitude: -",
+     "status": "measured",
+     "color": "real",
+     "style": "signal",
+     "sign": "+",
+     "tag": "measured"
+    },
+    {
+     "id": "prediction",
+     "from": "rk4",
+     "to": "compare",
+     "tex": "@xhat{\\hat{\\boldsymbol{x}}_{i+s}}",
+     "meaning": "Predicted state for the same instant.",
+     "unit": "m/s, rad/s; attitude: -",
+     "status": "estimated",
+     "color": "learned",
+     "style": "signal",
+     "sign": "-",
+     "net": "xhat",
+     "tag": "predicted"
+    },
+    {
+     "id": "error",
+     "from": "compare",
+     "to": "loss",
+     "tex": "@v{\\boldsymbol{v}_{i+s}} - @vhat{\\hat{\\boldsymbol{v}}_{i+s}}",
+     "meaning": "Prediction error of the velocities. It is what the model still does not explain.",
+     "unit": "m/s, rad/s",
+     "status": "training",
+     "color": "residual",
+     "style": "signal"
+    },
+    {
+     "id": "gradient",
+     "from": "loss",
+     "to": "phitheta",
+     "tex": "\\nabla_{@theta}\\,@L",
+     "meaning": "Gradient of the loss with respect to the weights. It updates the network only.",
+     "unit": "-",
+     "status": "training",
+     "color": "learned",
+     "style": "gradient",
+     "tag": "weight update"
+    }
+   ],
+   "layouts": {
+    "wide": {
+     "viewBox": [
+      1000,
+      540
+     ],
+     "regions": {
+      "world": [
+       6,
+       6,
+       160,
+       528
+      ],
+      "offline": [
+       178,
+       6,
+       816,
+       528
+      ]
+     },
+     "frames": {
+      "knode": [
+       378,
+       136,
+       282,
+       262
+      ]
+     },
+     "blocks": {
+      "drone": {
+       "x": 16,
+       "y": 184,
+       "w": 140,
+       "h": 130
+      },
+      "logs": {
+       "x": 190,
+       "y": 44,
+       "w": 100,
+       "h": 350
+      },
+      "ftilde": {
+       "x": 392,
+       "y": 162,
+       "w": 196,
+       "h": 104
+      },
+      "phitheta": {
+       "x": 392,
+       "y": 290,
+       "w": 196,
+       "h": 94
+      },
+      "sum": {
+       "cx": 640,
+       "cy": 275,
+       "r": 17
+      },
+      "rk4": {
+       "x": 725,
+       "y": 240,
+       "w": 110,
+       "h": 72
+      },
+      "compare": {
+       "cx": 780,
+       "cy": 70,
+       "r": 17,
+       "caption": [
+        780,
+        29,
+        "middle"
+       ]
+      },
+      "loss": {
+       "x": 900,
+       "y": 39,
+       "w": 90,
+       "h": 62
+      }
+     },
+     "wires": {
+      "flights": {
+       "points": [
+        [
+         156,
+         249
+        ],
+        [
+         190,
+         249
+        ]
+       ],
+       "label": [
+        173,
+        235,
+        "middle"
+       ]
+      },
+      "measurement": {
+       "points": [
+        [
+         290,
+         70
+        ],
+        [
+         763,
+         70
+        ]
+       ],
+       "label": [
+        490,
+        55,
+        "middle"
+       ],
+       "sign": [
+        756,
+        85
+       ],
+       "tag": [
+        640,
+        55,
+        "middle"
+       ]
+      },
+      "x_init": {
+       "points": [
+        [
+         290,
+         120
+        ],
+        [
+         750,
+         120
+        ],
+        [
+         750,
+         240
+        ]
+       ],
+       "label": [
+        490,
+        105,
+        "middle"
+       ]
+      },
+      "u_ftilde": {
+       "points": [
+        [
+         290,
+         195
+        ],
+        [
+         392,
+         195
+        ]
+       ],
+       "label": [
+        335,
+        181,
+        "middle"
+       ]
+      },
+      "u_phi": {
+       "points": [
+        [
+         290,
+         195
+        ],
+        [
+         360,
+         195
+        ],
+        [
+         360,
+         315
+        ],
+        [
+         392,
+         315
+        ]
+       ],
+       "label": [
+        340,
+        281,
+        "middle"
+       ]
+      },
+      "ftilde_sum": {
+       "points": [
+        [
+         588,
+         214
+        ],
+        [
+         640,
+         214
+        ],
+        [
+         640,
+         258
+        ]
+       ],
+       "label": [
+        626,
+        199,
+        "middle"
+       ],
+       "sign": [
+        653,
+        249
+       ]
+      },
+      "phi_sum": {
+       "points": [
+        [
+         588,
+         337
+        ],
+        [
+         640,
+         337
+        ],
+        [
+         640,
+         292
+        ]
+       ],
+       "label": [
+        628,
+        355,
+        "middle"
+       ],
+       "sign": [
+        653,
+        302
+       ]
+      },
+      "accel": {
+       "points": [
+        [
+         657,
+         275
+        ],
+        [
+         725,
+         275
+        ]
+       ],
+       "label": [
+        692,
+        252,
+        "middle"
+       ]
+      },
+      "prediction": {
+       "points": [
+        [
+         835,
+         275
+        ],
+        [
+         868,
+         275
+        ],
+        [
+         868,
+         150
+        ],
+        [
+         780,
+         150
+        ],
+        [
+         780,
+         87
+        ]
+       ],
+       "label": [
+        875,
+        184,
+        "start"
+       ],
+       "sign": [
+        793,
+        96
+       ],
+       "tag": [
+        875,
+        208,
+        "start"
+       ]
+      },
+      "xhat_ftilde": {
+       "points": [
+        [
+         835,
+         275
+        ],
+        [
+         868,
+         275
+        ],
+        [
+         868,
+         440
+        ],
+        [
+         320,
+         440
+        ],
+        [
+         320,
+         240
+        ],
+        [
+         392,
+         240
+        ]
+       ],
+       "label": [
+        338,
+        225,
+        "middle"
+       ]
+      },
+      "xhat_phi": {
+       "points": [
+        [
+         835,
+         275
+        ],
+        [
+         868,
+         275
+        ],
+        [
+         868,
+         440
+        ],
+        [
+         320,
+         440
+        ],
+        [
+         320,
+         362
+        ],
+        [
+         392,
+         362
+        ]
+       ],
+       "label": [
+        600,
+        425,
+        "middle"
+       ]
+      },
+      "error": {
+       "points": [
+        [
+         797,
+         70
+        ],
+        [
+         900,
+         70
+        ]
+       ],
+       "label": [
+        848,
+        52,
+        "middle"
+       ]
+      },
+      "gradient": {
+       "points": [
+        [
+         960,
+         101
+        ],
+        [
+         960,
+         500
+        ],
+        [
+         490,
+         500
+        ],
+        [
+         490,
+         384
+        ]
+       ],
+       "label": [
+        720,
+        484,
+        "middle"
+       ],
+       "tag": [
+        640,
+        518,
+        "middle"
+       ]
+      }
+     },
+     "dots": [
+      [
+       360,
+       195
+      ],
+      [
+       320,
+       362
+      ],
+      [
+       868,
+       275
+      ]
+     ]
+    },
+    "tall": {
+     "viewBox": [
+      360,
+      862
+     ],
+     "regions": {
+      "world": [
+       4,
+       4,
+       352,
+       96
+      ],
+      "offline": [
+       4,
+       106,
+       352,
+       752
+      ]
+     },
+     "frames": {
+      "knode": [
+       72,
+       210,
+       218,
+       338
+      ]
+     },
+     "blocks": {
+      "drone": {
+       "x": 130,
+       "y": 26,
+       "w": 196,
+       "h": 64
+      },
+      "logs": {
+       "x": 24,
+       "y": 132,
+       "w": 306,
+       "h": 52
+      },
+      "ftilde": {
+       "x": 80,
+       "y": 236,
+       "w": 180,
+       "h": 92
+      },
+      "phitheta": {
+       "x": 80,
+       "y": 372,
+       "w": 180,
+       "h": 84
+      },
+      "sum": {
+       "cx": 170,
+       "cy": 512,
+       "r": 17
+      },
+      "rk4": {
+       "x": 95,
+       "y": 574,
+       "w": 150,
+       "h": 62
+      },
+      "compare": {
+       "cx": 170,
+       "cy": 712,
+       "r": 17,
+       "caption": [
+        146,
+        712,
+        "end"
+       ]
+      },
+      "loss": {
+       "x": 95,
+       "y": 776,
+       "w": 170,
+       "h": 60
+      }
+     },
+     "wires": {
+      "flights": {
+       "points": [
+        [
+         180,
+         90
+        ],
+        [
+         180,
+         132
+        ]
+       ],
+       "label": [
+        190,
+        112,
+        "start"
+       ]
+      },
+      "x_init": {
+       "points": [
+        [
+         302,
+         184
+        ],
+        [
+         302,
+         605
+        ],
+        [
+         245,
+         605
+        ]
+       ],
+       "label": [
+        272,
+        590,
+        "middle"
+       ]
+      },
+      "u_ftilde": {
+       "points": [
+        [
+         34,
+         184
+        ],
+        [
+         34,
+         262
+        ],
+        [
+         80,
+         262
+        ]
+       ],
+       "label": [
+        44,
+        222,
+        "start"
+       ]
+      },
+      "u_phi": {
+       "points": [
+        [
+         34,
+         184
+        ],
+        [
+         34,
+         392
+        ],
+        [
+         80,
+         392
+        ]
+       ],
+       "label": [
+        24,
+        350,
+        "middle"
+       ]
+      },
+      "ftilde_sum": {
+       "points": [
+        [
+         260,
+         280
+        ],
+        [
+         278,
+         280
+        ],
+        [
+         278,
+         512
+        ],
+        [
+         187,
+         512
+        ]
+       ],
+       "label": [
+        232,
+        496,
+        "middle"
+       ],
+       "sign": [
+        196,
+        527
+       ]
+      },
+      "phi_sum": {
+       "points": [
+        [
+         170,
+         456
+        ],
+        [
+         170,
+         495
+        ]
+       ],
+       "label": [
+        179,
+        476,
+        "start"
+       ],
+       "sign": [
+        157,
+        488
+       ]
+      },
+      "accel": {
+       "points": [
+        [
+         170,
+         529
+        ],
+        [
+         170,
+         574
+        ]
+       ],
+       "label": [
+        180,
+        561,
+        "start"
+       ]
+      },
+      "prediction": {
+       "points": [
+        [
+         170,
+         636
+        ],
+        [
+         170,
+         695
+        ]
+       ],
+       "label": [
+        180,
+        680,
+        "start"
+       ],
+       "sign": [
+        157,
+        690
+       ],
+       "tag": [
+        148,
+        678,
+        "end"
+       ]
+      },
+      "xhat_ftilde": {
+       "points": [
+        [
+         170,
+         636
+        ],
+        [
+         170,
+         662
+        ],
+        [
+         52,
+         662
+        ],
+        [
+         52,
+         306
+        ],
+        [
+         80,
+         306
+        ]
+       ],
+       "label": [
+        58,
+        560,
+        "start"
+       ]
+      },
+      "xhat_phi": {
+       "points": [
+        [
+         170,
+         636
+        ],
+        [
+         170,
+         662
+        ],
+        [
+         52,
+         662
+        ],
+        [
+         52,
+         440
+        ],
+        [
+         80,
+         440
+        ]
+       ],
+       "label": [
+        62,
+        456,
+        "middle"
+       ]
+      },
+      "measurement": {
+       "points": [
+        [
+         330,
+         158
+        ],
+        [
+         342,
+         158
+        ],
+        [
+         342,
+         712
+        ],
+        [
+         187,
+         712
+        ]
+       ],
+       "label": [
+        262,
+        695,
+        "middle"
+       ],
+       "sign": [
+        196,
+        700
+       ],
+       "tag": [
+        262,
+        731,
+        "middle"
+       ]
+      },
+      "error": {
+       "points": [
+        [
+         170,
+         729
+        ],
+        [
+         170,
+         776
+        ]
+       ],
+       "label": [
+        180,
+        752,
+        "start"
+       ]
+      },
+      "gradient": {
+       "points": [
+        [
+         95,
+         806
+        ],
+        [
+         14,
+         806
+        ],
+        [
+         14,
+         416
+        ],
+        [
+         80,
+         416
+        ]
+       ],
+       "label": [
+        20,
+        787,
+        "start"
+       ],
+       "tag": [
+        12,
+        848,
+        "start"
+       ]
+      }
+     },
+     "dots": [
+      [
+       34,
+       262
+      ],
+      [
+       52,
+       440
+      ],
+      [
+       170,
+       662
+      ]
+     ]
+    }
+   }
+  }
+ }
+}

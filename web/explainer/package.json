@@ -1,0 +1,13 @@
+{
+  "name": "knode-lab-explainer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Equations of the page, rendered at build time",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "katex": "0.16.22"
+  }
+}

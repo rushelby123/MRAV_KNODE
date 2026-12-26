@@ -13,3 +13,6 @@
 - Added the hexarotor of the paper, its original weights and the momentum-based wrench observer.
 - Added the linear residual baseline, faster training with a cache, and `results/lab.md`.
 - Added least squares with a known form as a baseline for the quadrotor (`results/known_form.md`).
+- Added the first part of the explanation above the simulator: the problem, the notation, the first two modelling steps
+  and the training diagram. Equations are rendered at build time. The simulator waits until it is on screen.
+- Added the table of the wrench observers on the recorded flights (`experiments/observer.py`).

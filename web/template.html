@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
-<title>KNODE lab: how close does a model stay to the real drone?</title>
+<title>KNODE: how a drone learns the error of its own model</title>
 <style>
 :root {
   color-scheme: light dark;
@@ -20,16 +20,17 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-main { max-width: 1440px; margin: 0 auto; padding: 8px 16px 40px; }
+main { max-width: 1440px; margin: 0 auto; padding: 28px 16px 80px; border-top: 1px solid var(--line); }
 h1, h2, h3, p { margin: 0; }
 h1 { font-size: 1.05rem; white-space: nowrap; }
 h2 { font-size: 1.05rem; line-height: 1.3; }
+.top h2 { font-size: 1.6rem; }
 h3 { font-size: .95rem; }
 .top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 18px; padding: 2px 0 8px; }
 .sentence { font-size: 1rem; }
 .muted { color: var(--ink-2); }
 .small { font-size: .84rem; }
-.hero { display: grid; grid-template-columns: minmax(0, 1fr) 390px; gap: 12px; height: calc(100vh - 54px); min-height: 600px; max-height: 900px; }
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) 390px; gap: 12px; height: calc(100vh - 100px); min-height: 600px; max-height: 900px; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-width: 0; }
 .view { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
 .stagewrap { position: relative; flex: 1; min-height: 0; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
@@ -114,14 +115,29 @@ summary { cursor: pointer; }
   #errors td:nth-child(3)::before { content: "Error (%)"; color: var(--ink-2); }
   #errors td:nth-child(4)::before { content: "Believes: "; color: var(--ink-2); }
 }
+/*__KATEX_CSS__*/
+/*__EXPLAINER_CSS__*/
+/*__DIAGRAM_CSS__*/
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
 </style>
 </head>
 <body>
-<main>
+<a class="skip" href="#simulator">Skip to the simulator</a>
+<nav class="nav" aria-label="Sections"><div>
+  <a href="#problem">Problem</a>
+  <a href="#notation">Notation</a>
+  <a href="#physics-model">Model</a>
+  <a href="#architecture">Architecture</a>
+  <a href="#simulator">Simulator</a>
+  <a class="jump" href="#simulator">Skip to the simulator</a>
+</div></nav>
+<div class="explain">
+<!--__EXPLAINER__-->
+</div>
+<main id="simulator">
   <header class="top">
-    <h1>KNODE lab</h1>
-    <p class="sentence">The solid drone is the truth. The ghosts are predictions. The closer a ghost stays to the solid drone, the better the model, even when the drone falls.</p>
+    <h2>Simulator</h2>
+    <p class="sentence">The solid drone is <span class="nowrap">the truth, <i>f</i>.</span> The ghosts are predictions of the models. The closer a ghost stays to the solid drone, the better the model, even when the drone falls.</p>
   </header>
 
   <div class="hero">
@@ -313,6 +329,17 @@ summary { cursor: pointer; }
 </script>
 <script>
 const DATA = /*__DATA__*/null;
+</script>
+<script>
+const MATH = /*__MATH__*/null;
+const DIAGRAM = /*__DIAGRAM_DATA__*/null;
+</script>
+<script>
+/*__DIAGRAM__*/
+</script>
+<script>
+/*__EXPLAINER__*/
+Explainer.start(DATA.hexarotor.params);
 </script>
 <script>
 /*__APP__*/

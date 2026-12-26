@@ -1,0 +1,87 @@
+<section id="problem" class="chapter first">
+  <div class="cols">
+    <div class="text">
+      <h1>A drone can feel a push without a force sensor, if its model is right</h1>
+      <p class="paper">This page explains <a href="https://arxiv.org/abs/2504.08156">External-Wrench Estimation for Aerial Robots Exploiting a Learned Model</a>, by Ayham Alharbat*, Gabriele Ruscelli*, Roberto Diversi and Abeje Mersha. ICUAS 2025. <span class="nowrap">* Equal contribution.</span></p>
+      <p class="links"><a href="https://arxiv.org/abs/2504.08156">Paper</a> <a href="https://github.com/rushelby123/MRAV_KNODE">Code</a> <a href="https://youtu.be/ag-tFXD3h_o">Video</a></p>
+      <p>A flying robot that touches things needs to know the force acting on it, and usually has no force sensor. It can estimate that force by comparing how it moves with how a model says it should move.</p>
+      <p>But the model is imperfect, so <b>its errors look like forces that do not exist</b>. The paper learns the error of the model with a small neural network and removes it from the estimate.</p>
+      <p class="aside">On three simulated test flights where nobody pushes, the classical observer still reports a force of {{mo_free}}&nbsp;N. With the learned model it reports {{nemo_free}}&nbsp;N, {{removed}}% less.</p>
+    </div>
+    <figure class="drawing" id="fig-problem">
+      <figcaption>The forces in the text are root mean squares on free flights 1 to 3 of the thesis data, without sensor noise. Those flights use rotor thrusts beyond what a real rotor could give.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="notation" class="chapter">
+  <h2>Notation</h2>
+  <p class="lead">The symbols are those of the paper. Point at any symbol, or tap it, to read its definition.</p>
+  <div class="cols">
+    <div class="text">
+      <table class="marks">
+        <thead><tr><th>Mark</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td>$@f$</td><td>The <b>real</b> dynamics: what the drone does</td></tr>
+          <tr><td>$@ftilde$</td><td>The <b>first-principles model</b></td></tr>
+          <tr><td>$@phi := @f - @ftilde$</td><td>The <b>residual</b>: what the model gets wrong</td></tr>
+          <tr><td>$@phitheta$</td><td>The <b>network</b> with weights $@theta$ that approximates $@phi$</td></tr>
+          <tr><td>$@fhat := @ftilde + @phitheta$</td><td>The <b>KNODE model</b>: physics plus network</td></tr>
+          <tr><td>$@xhat,\ @rhohat,\ @wehat$</td><td>A hat marks a <b>predicted or estimated</b> quantity</td></tr>
+        </tbody>
+      </table>
+      <p class="aside"><b>Here the tilde marks the first-principles model, not an error.</b> Errors are always written as differences, such as $@we - @wehat$. One exception for the hat: $@zW$ and $@zA$ are unit vectors.</p>
+    </div>
+    <figure class="drawing" id="fig-frames">
+      <figcaption>World frame, body frame and the frame of one actuator.</figcaption>
+    </figure>
+  </div>
+  <ul class="rules">
+    <li><b>Forces</b> are written in the <b>world</b> frame.</li>
+    <li><b>Torques</b> are written in the <b>body</b> frame.</li>
+    <li>$@R$ turns <b>body</b> coordinates into <b>world</b> coordinates.</li>
+  </ul>
+  <details class="wide"><summary>All symbols, with space, frame and unit</summary><div class="tablewrap" tabindex="0" role="region" aria-label="Table of symbols"><symbols></symbols></div></details>
+</section>
+
+<section id="physics-model" class="chapter">
+  <h2>The model, from first principles</h2>
+  <p class="lead">These are the ideal equations of motion of a drone with six rotors. Filled with nominal parameters, they become the model $@ftilde$.</p>
+
+  <div class="step">
+    <h3><span>Step 1</span> One motor and one propeller</h3>
+    <div class="cols">
+      <div class="text">
+        <p>A propeller moves air down, and the air pushes the drone up. A faster rotor moves more air, and moves it faster, so the thrust $@gammai$ grows with the <b>square</b> of the speed $@Omega$. The coefficient $@cf$ depends on the propeller and is measured.</p>
+        <eq id="thrust"></eq>
+        <p>The propeller also drags the air around. The air resists, and twists the drone <b>the other way</b> with the torque $@taui$. The coefficient $@cd$ is the torque for each newton of thrust, and $@k$ is the sign given by the spin direction.</p>
+        <eq id="reaction"></eq>
+      </div>
+      <figure class="drawing" id="fig-rotor">
+        <figcaption>A rotor that turns counter-clockwise: thrust up, air down, reaction torque clockwise.</figcaption>
+      </figure>
+    </div>
+  </div>
+
+  <div class="step">
+    <h3><span>Step 2</span> Six motors, one wrench</h3>
+    <div class="cols">
+      <div class="text">
+        <p>A <b>wrench</b> is a force and a torque together. Each rotor adds a force along its own axis, and a torque about the centre of mass. The six contributions add up:</p>
+        <eq id="wrench"></eq>
+        <p>Column $i$ of the allocation matrix $@G$ says what one newton from rotor $i$ does. The upper block is the thrust axis $@zA$, turned by the tilt $@RA$ and by the attitude $@R$. The lower block comes from the lever arm $@pA$, plus the reaction torque of step 1:</p>
+        <eq id="allocation"></eq>
+        <p><b>Why are the rotors tilted?</b> With parallel rotors the force has only one direction in the body frame, so the drone must lean to move sideways. With tilted rotors this hexarotor controls force and torque independently.</p>
+      </div>
+      <figure class="drawing" id="fig-allocation">
+        <figcaption>Select a rotor to see its thrust and its column. Values for a level drone, with the parameters of the paper. The simulator below uses a reaction torque of 17.3 N m per newton instead of 0.0203, as in the published code.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section id="architecture" class="chapter">
+  <h2>How the network learns, as a block diagram</h2>
+  <p class="lead">Training happens offline, on flights already recorded.</p>
+  <div id="diagram"></div>
+</section>

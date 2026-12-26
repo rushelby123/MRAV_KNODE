@@ -3,20 +3,58 @@
 ## Status
 
 **Works**
-- Simulators, library, web page and battery experiment, all covered by tests.
-- ROS 2 chain in a `ros:jazzy-ros-base` container with the simulated drone: 6000 messages recorded,
-  converted with at most 0.7 mm of position error, predictions 0.1 s ahead at 20 Hz with a mean
-  error of 4 mm and at most 27 ms of computation.
+- The lab page on both drones, without a server or with `uv run knode-lab`. A real training from the page was run
+  from the first click to the finished model.
+- The original thesis weights, whose errors on the recorded flights are reproduced by two independent scripts.
+- Linear residual, linear + network and paper network on the six hexarotor presets and on the quadrotor with battery.
+- The wrench observer (MO and NeMO) in Python and JavaScript, the GIF and the MP4, all from simulated runs.
+- From the first iteration: library, pendulum, battery experiment, ROS 2 chain in a container.
 
 **Does not work well**
-- Predictions 2 s ahead: 1.5 m of error with the best model, about 9 m on aggressive flight.
-- With the two branches of the paper the network is worse than the physics alone at 2 s (see below).
-- At full charge in hover the network is slightly worse than the physics, which is exact there.
+- On wrong parameters the network adds nothing to least squares. It pays only on the quadrotor.
+- The thesis weights do not improve rotation on flights with realistic thrusts, nor the estimate of the torque.
+- With velocity noise of 0.005 and gain 100/s, NeMO is hardly better than MO (2.64 against 2.74 N).
 
 **Not tried**
-- A real drone, or real logs. ROS 2 outside the container. Browsers other than Chrome.
+- A real drone, or real logs. ROS 2 outside the container. Browsers other than Chrome, and a physical phone.
+- A lower observer gain with noisy sensors.
 
-**Open the page**: open `web/index.html` in a browser. Rebuild it with `uv run python web/build.py`.
+**Open the page**: open `web/index.html`, or run `uv run knode-lab` to train. Rebuild it with
+`uv run python web/build.py`.
+
+## Thesis code, to check with Gabriele
+
+Read at commit `5e86b7e`; `paper/` is unchanged. None of these is claimed to change the published results: that
+was not tested.
+
+- `Simulation_Library.py:127,132,136,142,146,150`: the reference accelerations carry an extra factor 2. The second
+  derivative of `A sin(2 pi f t)` is `-A (2 pi f)^2 sin(2 pi f t)`.
+- `data_simulator.py:104`: the comment at line 17 says `G gamma d2`, the code subtracts `d1 * gamma` directly from the
+  wrench, without the allocation matrix.
+- Same line, and `KNODE_library.py:163`: the linear velocity is in the world frame, but its drag is rotated as if it
+  were in the body frame. Here the frame is explicit and tested.
+- `KNODE_model_test.py:110,127`: the prediction is called without the rotation matrix it now needs.
+- Seen while reading, effect not tested: gravity compensation not rotated (`data_simulator.py:172`), order of the
+  Euler rates (`Simulation_Library.py:216-226`), force steps drawn with the torque limit (lines 39, 44, 49).
+- The true parameters reproduce the recordings only with that `-0.001 gamma`, on all six components.
+- `c_t / c_f` is 17.3 N m per N, because `ComputeAllocation` divides `kd` by `kf`. It dominates yaw, roll and pitch.
+  For a propeller of this size a few hundredths would be expected.
+- Saturation is set to 1e10, so recorded thrusts go from -113 to +116 N per rotor, with 4.9 N in hover.
+- `Test_data_0` is the same file as `Training_data_0`.
+- `load_model` of the current `paper/` passes arguments the constructor does not accept
+  (`KNODE_library.py:416,777`). At `5e86b7e` they match.
+- Preset D follows eq. 28 of the paper (drag and rotor friction on the real drone); the thesis code puts the drag in
+  the model instead.
+
+## Lab: choices
+
+- **Renderer**: Three.js, bundled in the page. It reaches 60 fps on an integrated GPU, the page and the video share the
+  same scene, and no other renderer was needed. Without WebGL a simple view takes over.
+- **Data**: recordings only reproduce the thesis; every other model is trained on generated flights inside the
+  thrust limits.
+- **Battery**: one model covers every charge. It reads the voltage measured where the prediction starts.
+- **Review**: a separate reviewer recomputed the thesis table from the raw files; its findings and the tests added for
+  them are in `PROGRESS.md` and `tests/test_hexarotor_review.py`.
 
 ## Way of working
 

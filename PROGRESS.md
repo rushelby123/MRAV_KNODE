@@ -9,7 +9,7 @@ Plan: `KNODE_LAB_PLAN.md`. Contracts: `docs/interfaces.md`. Branch: `feature/kno
 | 1 Renderer choice | merged: Three.js, 60 fps on the integrated GPU |
 | 2 Training, page, server | merged |
 | 3 Final scene, quadrotor, motor lag | page, scene and video merged; quadrotor models running |
-| 4 README, GIF, final review | |
+| 4 README, GIF, final review | README and notes drafted |
 
 ## Findings
 

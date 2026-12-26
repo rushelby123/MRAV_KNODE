@@ -11,25 +11,25 @@
 <link rel="stylesheet" href="diagram.css">
 <style>
 :root {
-  color-scheme: light dark;
-  --page: #eef1f3; --surface: #ffffff; --line: #d9dee2; --ink: #15191c; --ink-2: #545f68;
-  --real: #257de0; --physics: #f47230; --learned: #00b894; --residual: #c9368f;
-  --real-ink: #1763b6; --physics-ink: #a8450f; --learned-ink: #00705a; --residual-ink: #a1246f;
+  color-scheme: light;
+  --page: #ffffff; --surface: #ffffff; --flat: #f3f5f7; --line: #d5dade; --ink: #1b1f24; --ink-2: #5d6670;
+  --real: var(--ink); --physics: #b4500f; --learned: #1a5fc4; --residual: #b0246c; --focus: #1a5fc4;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --page: #101316; --surface: #191c1f; --line: #31383e; --ink: #efefef; --ink-2: #a4aeb5;
-    --real: #338ced; --physics: #e76624; --learned: #00a888; --residual: #e0559f;
-    --real-ink: #7db6f5; --physics-ink: #f59a68; --learned-ink: #4fd1b5; --residual-ink: #f08cc0;
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #14171a; --surface: #14171a; --flat: #1e2327; --line: #3a4248; --ink: #e8eaed; --ink-2: #a8b1b9;
+  --physics: #f0935a; --learned: #7db1ff; --residual: #f08ab8; --focus: #7db1ff;
 }
 * { box-sizing: border-box; }
-body { margin: 0; padding: 10px; background: var(--page); color: var(--ink); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-main { max-width: 1100px; margin: 0 auto; }
+body { margin: 0; padding: 12px; background: var(--page); color: var(--ink); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 1168px; margin: 0 auto; }
 </style>
 </head>
 <body>
 <main><div id="diagram"></div></main>
+<script>
+if (new URLSearchParams(location.search).get("theme") === "dark") document.documentElement.dataset.theme = "dark";
+</script>
 <script src="diagram.js"></script>
 <script>
 const load = (file) => fetch(file).then((r) => r.json());

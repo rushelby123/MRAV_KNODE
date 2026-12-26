@@ -1,57 +1,70 @@
-/* Block diagrams (diagram.js). Colours are those of the page. */
+/* Block diagrams (diagram.js). Colours are the variables of the page. Lines do not scale with the
+   drawing: 1.25 px at rest, 2 px when hovered or selected. */
 .dg { min-width: 0; }
-.dg-message { margin: 0 0 10px; padding: 10px 14px; border: 2px solid var(--ink); border-radius: 10px; background: var(--surface); font-size: 1.15rem; line-height: 1.45; font-weight: 600; }
-.dg-real { color: var(--real-ink); text-decoration: underline; text-underline-offset: 3px; }
-.dg-learned { color: var(--learned-ink); text-decoration: underline dashed; text-underline-offset: 3px; }
-.dg-residual { color: var(--residual-ink); text-decoration: underline double; text-underline-offset: 3px; }
-.dg-stage { position: relative; container-type: inline-size; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
-.dg-narrow .dg-stage { max-width: 520px; margin: 0 auto; }
-.dg-stage svg { display: block; width: 100%; height: auto; }
+.dg-message { margin: 0 0 14px; font-size: 1.05rem; font-weight: 600; line-height: 1.5; max-width: none; }
+.dg-real { color: var(--real); text-decoration: underline; text-underline-offset: 4px; }
+.dg-learned { color: var(--learned); text-decoration: underline dashed; text-underline-offset: 4px; }
+.dg-residual { color: var(--residual); text-decoration: underline double; text-underline-offset: 4px; }
+.dg-stage { position: relative; container-type: inline-size; }
+.dg-narrow .dg-stage { max-width: 440px; margin: 0 auto; }
+.dg-stage svg { display: block; width: 100%; height: auto; overflow: visible; }
 .dg-stage text { font-family: inherit; fill: var(--ink); }
 .dg-stage .dg-title { font-size: 14px; font-weight: 600; fill: var(--ink-2); }
-.dg-region { fill: none; stroke: var(--line); stroke-width: 1.5; }
-.dg-region-world { fill: var(--page); }
-.dg-frame { fill: none; stroke: var(--ink-2); stroke-width: 1.2; stroke-dasharray: 4 4; }
-.dg-c-real { --c: var(--real); --t: var(--real-ink); }
-.dg-c-physics { --c: var(--physics); --t: var(--physics-ink); }
-.dg-c-learned { --c: var(--learned); --t: var(--learned-ink); }
-.dg-c-residual { --c: var(--residual); --t: var(--residual-ink); }
-.dg-c-none { --c: var(--ink-2); --t: var(--ink); }
+.dg-region { fill: var(--flat); }
+.dg-c-real { --c: var(--real); }
+.dg-c-physics { --c: var(--physics); }
+.dg-c-learned { --c: var(--learned); }
+.dg-c-residual { --c: var(--residual); }
+.dg-c-none { --c: var(--ink); }
 .dg-block, .dg-wire { cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent; }
-.dg-label { -webkit-tap-highlight-color: transparent; }
-.dg-block .dg-shape { fill: var(--surface); stroke: var(--c); stroke-width: 2.5; }
-.dg-block circle.dg-hit { fill: transparent; }
-.dg-stage .dg-name { font-size: 15px; font-weight: 700; }
+.dg-stage .dg-shape { fill: var(--surface); stroke: var(--c); stroke-width: 1.25; vector-effect: non-scaling-stroke; }
+.dg-stage .dg-shape.dg-open { fill: none; }
+.dg-stage .dg-shape.dg-bar { fill: var(--c); }
+.dg-dashed .dg-shape { stroke-dasharray: 5 4; }
+.dg-pad { fill: transparent; }
+.dg-ring { fill: none; stroke: none; vector-effect: non-scaling-stroke; }
+.dg-stage .dg-name { font-size: 15px; font-weight: 600; }
 .dg-stage .dg-note { font-size: 14px; fill: var(--ink-2); }
+.dg-stage .dg-glyph { font-size: 16px; }
 .dg-lock { fill: var(--ink-2); }
 .dg-wire path { fill: none; }
-.dg-wire .dg-hit { stroke: transparent; stroke-width: 18; pointer-events: stroke; }
-.dg-wire .dg-line { stroke: var(--c); stroke-width: 2; }
-.dg-s-gradient .dg-line { stroke-dasharray: 7 5; }
+.dg-wire .dg-hit { stroke: transparent; stroke-width: 16; pointer-events: stroke; }
+.dg-wire .dg-line { stroke: var(--c); stroke-width: 1.25; vector-effect: non-scaling-stroke; }
+.dg-s-gradient .dg-line { stroke-dasharray: 5 4; }
 .dg-arrow, .dg-dot { fill: var(--c); }
-.dg-stage .dg-sign { font-size: 17px; font-weight: 700; }
-.dg-stage .dg-tag { font-size: 14px; font-weight: 700; font-style: italic; fill: var(--t); }
-.dg-block:hover .dg-shape { stroke-width: 4; }
-.dg-wire:hover .dg-line { stroke-width: 3.5; }
-.dg-block.dg-selected .dg-shape { stroke-width: 4.5; fill: var(--page); }
-.dg-wire.dg-selected .dg-line { stroke-width: 4.5; }
-.dg-wire.dg-selected .dg-hit { stroke: var(--c); opacity: .25; }
-.dg-block:focus-visible .dg-shape { stroke: var(--ink); stroke-width: 5; }
-.dg-wire:focus-visible .dg-hit { stroke: var(--ink); opacity: .3; }
+.dg-stage .dg-sign { font-size: 16px; }
+.dg-block:hover .dg-shape { stroke-width: 2; }
+.dg-wire:hover .dg-line { stroke-width: 2; }
+.dg-block.dg-selected .dg-shape { stroke-width: 2; fill: var(--flat); }
+.dg-block.dg-selected .dg-bar { fill: var(--c); }
+.dg-wire.dg-selected .dg-line { stroke-width: 2; }
+.dg-wire.dg-selected .dg-hit { stroke: var(--c); stroke-opacity: .14; }
+.dg-block:focus-visible .dg-ring { stroke: var(--focus); stroke-width: 2; }
+.dg-wire:focus-visible .dg-line { stroke-width: 2; }
+.dg-wire:focus-visible .dg-hit { stroke: var(--focus); stroke-opacity: .35; stroke-width: 11; }
 .dg-overlay { position: absolute; inset: 0; pointer-events: none; }
-.dg-label { position: absolute; white-space: nowrap; line-height: 1.2; transform: translate(-50%, -50%); pointer-events: auto; cursor: pointer; color: var(--ink); }
-.dg-label[data-anchor="start"] { transform: translate(0, -50%); }
-.dg-label[data-anchor="end"] { transform: translate(-100%, -50%); }
-.dg-label .katex { font-size: 1em; line-height: 1.2; text-indent: 0; }
-.dg-wirelabel.dg-selected { background: var(--page); outline: 2px solid var(--ink); border-radius: 3px; }
-.dg-panel { margin-top: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); min-height: 6em; font-size: 1rem; overflow-wrap: anywhere; }
+.dg-label { position: absolute; white-space: nowrap; line-height: 1.2; transform: translate(-50%, -50%); pointer-events: auto; cursor: pointer; color: var(--ink); text-align: center; -webkit-tap-highlight-color: transparent; }
+.dg-label[data-anchor="start"] { transform: translate(0, -50%); text-align: left; }
+.dg-label[data-anchor="end"] { transform: translate(-100%, -50%); text-align: right; }
+.dg-wirelabel, .dg-blocktex { color: var(--c); }
+.dg-words { font-size: .93em; }
+.dg-show-both .dg-words { margin-right: .35em; }
+.dg-show-stack .dg-words { display: block; }
+.dg-label .dg-tex { display: inline-block; }
+.dg-label .katex { font-size: 1.06em; line-height: 1.2; text-indent: 0; }
+.dg-wirelabel.dg-selected { outline: 1.25px solid var(--c); outline-offset: 2px; border-radius: 2px; }
+.dg-panel { margin-top: 12px; padding: 10px 0 0; border-top: 1px solid var(--line); font-size: 1rem; overflow-wrap: anywhere; }
+.dg-panel.dg-empty { padding-top: 6px; }
 .dg-panel h3, .dg-panel h4, .dg-panel p { margin: 0 0 6px; }
+.dg-panel p { max-width: 65ch; }
+.dg-panel .dg-hint { font-size: .9rem; margin: 0; }
 .dg-panel h4 { font-size: .9rem; color: var(--ink-2); }
 .dg-panel ul { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .dg-panel dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 0; }
 .dg-panel dt { color: var(--ink-2); }
-.dg-panel dd { margin: 0; max-width: 70ch; }
-.dg-panel a { color: var(--real-ink); }
+.dg-panel dd { margin: 0; max-width: 65ch; }
+.dg-panel a { color: var(--learned); }
 .dg-hint { color: var(--ink-2); }
 .dg-equation { display: block; max-width: 100%; overflow-x: auto; overflow-y: hidden; padding: 4px 0 8px; font-size: 1.1rem; }
 .dg-chip { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 7px; padding: 4px 10px; cursor: pointer; text-align: left; }
+.dg-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

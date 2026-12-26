@@ -2,63 +2,66 @@
   <div class="cols">
     <div class="text">
       <h1>A drone can feel a push without a force sensor, if its model is right</h1>
-      <p class="paper">This page explains <a href="https://arxiv.org/abs/2504.08156">External-Wrench Estimation for Aerial Robots Exploiting a Learned Model</a>, by Ayham Alharbat*, Gabriele Ruscelli*, Roberto Diversi and Abeje Mersha. ICUAS 2025. <span class="nowrap">* Equal contribution.</span></p>
-      <p class="links"><a href="https://arxiv.org/abs/2504.08156">Paper</a> <a href="https://github.com/rushelby123/MRAV_KNODE">Code</a> <a href="https://youtu.be/ag-tFXD3h_o">Video</a></p>
-      <p>A flying robot that touches things needs to know the force acting on it, and usually has no force sensor. It can estimate that force by comparing how it moves with how a model says it should move.</p>
-      <p>But the model is imperfect, so <b>its errors look like forces that do not exist</b>. The paper learns the error of the model with a small neural network and removes it from the estimate.</p>
-      <p class="aside">On three simulated test flights where nobody pushes, the classical observer still reports a force of {{mo_free}}&nbsp;N. With the learned model it reports {{nemo_free}}&nbsp;N, {{removed}}% less.</p>
+      <p class="paper"><a href="https://arxiv.org/abs/2504.08156">External-Wrench Estimation for Aerial Robots Exploiting a Learned Model</a>. Ayham Alharbat*, Gabriele Ruscelli*, Roberto Diversi, Abeje Mersha. ICUAS 2025. <span class="nowrap">* Equal contribution.</span></p>
+      <p class="links"><a href="https://arxiv.org/abs/2504.08156">Paper</a> <a href="https://github.com/rushelby123/MRAV_KNODE">Code</a> <a href="https://youtu.be/ag-tFXD3h_o">Video</a> <a href="#simulator">Skip to the simulator</a></p>
+      <p>A flying robot that touches things needs to know the force acting on it. Usually it has no force sensor.</p>
+      <p>It can estimate that force from its motion: a model says how the drone should move, and the difference must come from outside.</p>
+      <p>But the model is imperfect, so <b>its errors look like forces that do not exist</b>. The paper learns those errors with a small neural network and removes them.</p>
     </div>
     <figure class="drawing" id="fig-problem">
-      <figcaption>The forces in the text are root mean squares on free flights 1 to 3 of the thesis data, without sensor noise. Those flights use rotor thrusts beyond what a real rotor could give.</figcaption>
+      <figcaption>On three simulated flights where nobody pushes, the classical wrench observer reports {{mo_free}}&nbsp;N. With the learned model it reports {{nemo_free}}&nbsp;N, {{removed}}% less.</figcaption>
     </figure>
   </div>
+  <details class="assumptions"><summary>About these numbers</summary><p>Root mean squares on free flights 1 to 3 of the thesis data, without sensor noise. Those flights use rotor thrusts beyond what a real rotor could give.</p></details>
 </section>
 
 <section id="notation" class="chapter">
   <h2>Notation</h2>
-  <p class="lead">The symbols are those of the paper. Point at any symbol, or tap it, to read its definition.</p>
+  <p class="lead">After this section you can read every formula of the page. Point at a symbol, or tap it, to see its definition.</p>
   <div class="cols">
-    <div class="text">
+    <div class="text coloured">
       <table class="marks">
         <thead><tr><th>Mark</th><th>Meaning</th></tr></thead>
         <tbody>
           <tr><td>$@f$</td><td>The <b>real</b> dynamics: what the drone does</td></tr>
           <tr><td>$@ftilde$</td><td>The <b>first-principles model</b></td></tr>
           <tr><td>$@phi := @f - @ftilde$</td><td>The <b>residual</b>: what the model gets wrong</td></tr>
-          <tr><td>$@phitheta$</td><td>The <b>network</b> with weights $@theta$ that approximates $@phi$</td></tr>
+          <tr><td>$@phitheta$</td><td>The <b>network</b> that approximates $@phi$</td></tr>
           <tr><td>$@fhat := @ftilde + @phitheta$</td><td>The <b>KNODE model</b>: physics plus network</td></tr>
-          <tr><td>$@xhat,\ @rhohat,\ @wehat$</td><td>A hat marks a <b>predicted or estimated</b> quantity</td></tr>
         </tbody>
       </table>
-      <p class="aside"><b>Here the tilde marks the first-principles model, not an error.</b> Errors are always written as differences, such as $@we - @wehat$. One exception for the hat: $@zW$ and $@zA$ are unit vectors.</p>
+      <p class="aside"><b>The tilde marks the first-principles model, not an error.</b> Errors are written as differences, such as $@we - @wehat$.</p>
     </div>
     <figure class="drawing" id="fig-frames">
-      <figcaption>World frame, body frame and the frame of one actuator.</figcaption>
+      <figcaption>$@R$ turns body coordinates into world coordinates. Forces are written in the world frame, torques in the body frame.</figcaption>
     </figure>
   </div>
-  <ul class="rules">
-    <li><b>Forces</b> are written in the <b>world</b> frame.</li>
-    <li><b>Torques</b> are written in the <b>body</b> frame.</li>
-    <li>$@R$ turns <b>body</b> coordinates into <b>world</b> coordinates.</li>
-  </ul>
-  <details class="wide"><summary>All symbols, with space, frame and unit</summary><div class="tablewrap" tabindex="0" role="region" aria-label="Table of symbols"><symbols></symbols></div></details>
+  <h3>One state, three versions</h3>
+  <div class="three coloured">
+    <div><p class="big">$@x$</p><p><b>True.</b> What the drone really does. Never known exactly.</p></div>
+    <div><p class="big">$@xbar$</p><p><b>From the flight.</b> What the sensors tell us. <span class="muted">Not in the paper.</span></p></div>
+    <div><p class="big">$@xhat$</p><p><b>Predicted.</b> What the model says.</p></div>
+  </div>
+  <p class="lead">A hat always means predicted or estimated by a model. Only $@zW$ and $@zA$ are different: they are unit vectors.</p>
+  <details class="assumptions"><summary>All symbols, with space, frame and unit</summary><div class="tablewrap" tabindex="0" role="region" aria-label="Table of symbols"><symbols></symbols></div></details>
 </section>
 
 <section id="physics-model" class="chapter">
   <h2>The model, from first principles</h2>
-  <p class="lead">These are the ideal equations of motion of a drone with six rotors. Filled with nominal parameters, they become the model $@ftilde$.</p>
+  <p class="lead">After this section you know where every term of the model $@ftilde$ comes from. The equations are the ideal ones; with nominal parameters they become $@ftilde$.</p>
 
   <div class="step">
     <h3><span>Step 1</span> One motor and one propeller</h3>
     <div class="cols">
       <div class="text">
-        <p>A propeller moves air down, and the air pushes the drone up. A faster rotor moves more air, and moves it faster, so the thrust $@gammai$ grows with the <b>square</b> of the speed $@Omega$. The coefficient $@cf$ depends on the propeller and is measured.</p>
+        <p>A propeller pushes air down, and the air pushes the drone up. A faster rotor moves more air, and moves it faster. So the thrust $@gammai$ grows with the <b>square</b> of the speed $@Omega$:</p>
         <eq id="thrust"></eq>
-        <p>The propeller also drags the air around. The air resists, and twists the drone <b>the other way</b> with the torque $@taui$. The coefficient $@cd$ is the torque for each newton of thrust, and $@k$ is the sign given by the spin direction.</p>
+        <p>The propeller also drags the air around, and the air twists the drone <b>the other way</b>. This torque is proportional to the thrust, and $@k$ gives its sign:</p>
         <eq id="reaction"></eq>
+        <assumptions of="thrust reaction"></assumptions>
       </div>
       <figure class="drawing" id="fig-rotor">
-        <figcaption>A rotor that turns counter-clockwise: thrust up, air down, reaction torque clockwise.</figcaption>
+        <figcaption>A rotor that turns counter-clockwise pushes up and twists the drone clockwise.</figcaption>
       </figure>
     </div>
   </div>
@@ -67,21 +70,54 @@
     <h3><span>Step 2</span> Six motors, one wrench</h3>
     <div class="cols">
       <div class="text">
-        <p>A <b>wrench</b> is a force and a torque together. Each rotor adds a force along its own axis, and a torque about the centre of mass. The six contributions add up:</p>
+        <p>A <b>wrench</b> is a force and a torque together. Each rotor adds a force along its own axis and a torque about the centre of mass. The six contributions add up:</p>
         <eq id="wrench"></eq>
-        <p>Column $i$ of the allocation matrix $@G$ says what one newton from rotor $i$ does. The upper block is the thrust axis $@zA$, turned by the tilt $@RA$ and by the attitude $@R$. The lower block comes from the lever arm $@pA$, plus the reaction torque of step 1:</p>
+        <p>Column $i$ of the allocation matrix $@G$ says what one newton from rotor $i$ does:</p>
         <eq id="allocation"></eq>
-        <p><b>Why are the rotors tilted?</b> With parallel rotors the force has only one direction in the body frame, so the drone must lean to move sideways. With tilted rotors this hexarotor controls force and torque independently.</p>
+        <p>The upper block is the thrust axis, turned by the tilt $@RA$ and by the attitude $@R$. The lower block is the torque: lever arm $@pA$, plus the reaction of step 1.</p>
+        <p><b>Why tilt the rotors?</b> With parallel rotors the force has one direction only, so the drone must lean to move sideways. With tilted rotors this hexarotor controls force and torque independently.</p>
+        <assumptions of="wrench allocation"></assumptions>
       </div>
       <figure class="drawing" id="fig-allocation">
-        <figcaption>Select a rotor to see its thrust and its column. Values for a level drone, with the parameters of the paper. The simulator below uses a reaction torque of 17.3 N m per newton instead of 0.0203, as in the published code.</figcaption>
+        <figcaption>Select a rotor to see its thrust and its column. Level drone, parameters of the paper. The simulator uses 17.3 N m of reaction torque per newton instead of 0.0203, as in the published code.</figcaption>
       </figure>
     </div>
   </div>
 </section>
 
 <section id="architecture" class="chapter">
-  <h2>How the network learns, as a block diagram</h2>
-  <p class="lead">Training happens offline, on flights already recorded.</p>
-  <div id="diagram"></div>
+  <h2>How the network learns</h2>
+  <p class="lead">After this section you know which signals come from the drone, which come from the model, and what the network does with the difference.</p>
+
+  <div class="cols">
+    <div class="text">
+      <h3>Measurements are not the state</h3>
+      <p>No sensor gives the velocity of a drone directly. A <b>state estimator</b>, often an extended Kalman filter (EKF), rebuilds the state $@xbar$ from the raw measurements $@y$. It predicts the state, compares it with the sensors, and corrects it, weighing the two by their uncertainty.</p>
+      <p>The rotor thrusts are rebuilt too, from the measured rotor speeds:</p>
+      <eq id="reconstructed"></eq>
+      <p>The paper assumes that both are accurate:</p>
+      <eq id="estimated"></eq>
+      <p class="aside"><b>Here the state estimator is assumed perfect.</b> The paper's simulations and this simulator have no sensor model and no EKF, so $@xbar = @x$.</p>
+      <assumptions of="reconstructed estimated"></assumptions>
+    </div>
+    <div class="text">
+      <h3>Two different observers</h3>
+      <table class="marks">
+        <tbody>
+          <tr><td>State estimator</td><td>How is the drone moving?</td></tr>
+          <tr><td>Wrench observer</td><td>What is pushing it?</td></tr>
+        </tbody>
+      </table>
+      <details class="assumptions"><summary>Which sensor gives what</summary><ul>
+        <li><b>Gyroscope:</b> angular velocity.</li>
+        <li><b>Accelerometer:</b> specific force, that is acceleration without gravity.</li>
+        <li><b>Camera, motion capture or GNSS:</b> position.</li>
+        <li><b>Rotor speed sensors or motor controllers:</b> $@Omega$.</li>
+      </ul><p>These are typical examples. Attitude and linear velocity come from combining them.</p></details>
+      <details class="assumptions"><summary>A trap for a real drone</summary><p>If the state estimator predicts velocity with the same model $@ftilde$, the error of that model can enter $@vbar$ and hide part of the residual. A common choice is an estimator driven by the inertial sensors, which needs neither thrust nor mass.</p><p>Errors and delays of the estimator also stay in $@vbar$. The network cannot tell them from missing physics.</p></details>
+    </div>
+  </div>
+
+  <h3 class="after">Training, as a block diagram</h3>
+  <div id="diagram" class="coloured"></div>
 </section>

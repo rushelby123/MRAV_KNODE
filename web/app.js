@@ -31,7 +31,6 @@
     closed: ["How does each one behave when it can correct itself?", "The real drone and each ghost have their own copy of the same autopilot, which computes their own commands."],
   };
   const AXES = [["Force x", "N"], ["Force y", "N"], ["Force z", "N"], ["Torque x", "N m"], ["Torque y", "N m"], ["Torque z", "N m"]];
-  const dark = matchMedia("(prefers-color-scheme: dark)");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 
   const startPlatform = query.get("drone") === "quadrotor" ? "quadrotor" : "hexarotor";
@@ -77,16 +76,14 @@
 
   // ---------- scene ----------
   const scene = LabScene.create($("stage"), { platform: config.platform, view: "overlay", simple: query.has("simple"), gapPanel: false });
-  const colour = () => (dark.matches
-    ? { real: "#338ced", physics: "#e76624", learned: "#00a888", linear: "#9887ef" }
-    : { real: "#257de0", physics: "#f47230", learned: "#00b894", linear: "#6a4ce2" });
+  // The scene is a sunny field in both themes: its colours are those of the light page.
+  const COLOUR = { real: "#1b1f24", physics: "#b4500f", learned: "#1a5fc4" };
   const learnedLabel = () => "Physics + " + { linear: "linear residual", "linear+network": "linear + network", paper: "paper network", thesis: "thesis network" }[config.model];
   function setDrones() {
-    const c = colour();
     scene.setDrones([
-      { key: "real", label: "Real drone", color: c.real, ghost: false },
-      { key: "physics", label: "Physics model", color: c.physics, ghost: true },
-      { key: "learned", label: learnedLabel(), color: config.model === "linear" ? c.linear : c.learned, ghost: true },
+      { key: "real", label: "Real drone", color: COLOUR.real, ghost: false },
+      { key: "physics", label: "Physics model", color: COLOUR.physics, ghost: true },
+      { key: "learned", label: learnedLabel(), color: COLOUR.learned, ghost: true },
     ]);
   }
 
@@ -252,7 +249,7 @@
     for (const m of [linear, selected && selected.model !== "linear" ? selected : null]) {
       if (!m || !m.metrics.free) continue;
       if (!sameTest(m.metrics.free.physics[metric], free.physics[metric], metric)) { skipped = true; continue; }
-      series.push({ name: LABELS[m.model], color: colourVar(m.model), values: m.metrics.free.model[metric], id: m.model });
+      series.push({ name: LABELS[m.model], color: colourVar(m.model), values: m.metrics.free.model[metric], id: m.model, dash: m.model === "linear" });
     }
     return { metric, horizons: base.metrics.horizons, series, skipped, base };
   }
@@ -280,7 +277,7 @@
     $("note-error").textContent = `RMS error at the end of the horizon, on test flights not used for training.${data.skipped ? " A model scored on other flights is left out." : ""}`;
     Charts.errorChart($("plot-error"), { horizons: data.horizons, series: data.series, unit });
     fillTable("table-error", ["Model", ...data.horizons.map((h) => `${h} s (${unit})`)],
-      data.series.map((s) => [s.name, ...s.values.map(Charts.sig)]));
+      data.series.map((s) => [s.name, ...s.values.map(Charts.short)]));
   }
 
   function drawMissingChart() {
@@ -485,6 +482,7 @@
   // ---------- experiments ----------
   const chosen = new Set();
   const rows = () => (server.lab ? server.runs : DATA.models);
+  const isCurrent = (r) => Lab.modelKey(r.setup) === currentKey();
   const errorAt = (m, metric, horizon) => {
     const i = m.metrics && m.metrics.horizons ? m.metrics.horizons.indexOf(horizon) : -1;
     const value = i >= 0 && m.metrics.free && m.metrics.free.model ? m.metrics.free.model[metric][i] : undefined;
@@ -508,12 +506,12 @@
   }
   function drawRuns() {
     $("runsNote").textContent = server.lab
-      ? "Runs stored by the lab. Errors are velocity (m/s) / body rates (rad/s) on test flights. Select two or more to compare them."
-      : "Models shipped with this page. Errors are velocity (m/s) / body rates (rad/s) on test flights. New runs need the lab: uv run knode-lab.";
-    const focused = document.activeElement && $("runs").contains(document.activeElement) ? document.activeElement : null;
+      ? "Runs stored by the lab for the setup shown above. Errors are velocity (m/s) / body rates (rad/s) on test flights. Select two or more to compare them."
+      : "Models shipped with this page for the setup shown above. Errors are velocity (m/s) / body rates (rad/s) on test flights. New runs need the lab: uv run knode-lab.";
+    const focused = document.activeElement && ($("runs").contains(document.activeElement) || $("others").contains(document.activeElement)) ? document.activeElement : null;
     const focusLabel = focused && focused.getAttribute("aria-label");
     const head = ["Compare", "Name", "Setup", "Model", "Training", "0.1 s", "0.5 s", "2 s", "Seed", "Commit"];
-    fillTable("runs", head, rows().map((r) => {
+    const line = (r) => {
       const box = node("input", undefined, { type: "checkbox", checked: chosen.has(r.hash) });
       box.setAttribute("aria-label", "Compare " + runName(r));
       box.onchange = () => { box.checked ? chosen.add(r.hash) : chosen.delete(r.hash); drawCompare(); };
@@ -529,11 +527,16 @@
       }
       const cell = (h) => {
         const v = errorAt(r, "linear", h), w = errorAt(r, "angular", h);
-        return v === null ? "—" : `${Charts.sig(v)} / ${Charts.sig(w)}`;
+        return v === null ? "—" : `${Charts.short(v)} / ${Charts.short(w)}`;
       };
       return [box, name, setupName(r.setup), (LABELS[r.model] || r.model) + (r.noise ? ", noisy sensors" : ""), seconds(r.seconds), cell(0.1), cell(0.5), cell(2), String(r.seed ?? "—"), r.commit || "—"];
-    }));
-    if (focusLabel) [...$("runs").querySelectorAll("input")].find((i) => i.getAttribute("aria-label") === focusLabel)?.focus();
+    };
+    const others = rows().filter((r) => !isCurrent(r));
+    fillTable("runs", head, rows().filter(isCurrent).map(line));
+    fillTable("others", head, others.map(line));
+    $("othersBox").hidden = !others.length;
+    $("othersTitle").textContent = `Other setups (${others.length})`;
+    if (focusLabel) [...document.querySelectorAll("#runs input, #others input")].find((i) => i.getAttribute("aria-label") === focusLabel)?.focus();
     drawCompare();
   }
   function drawCompare() {
@@ -552,7 +555,7 @@
       series: picked.map((r) => {
         const n = seen.get(r.model) || 0;
         seen.set(r.model, n + 1);
-        return { name: runName(r).slice(0, 22), color: colourVar(r.model), dash: n > 0, values: r.metrics.free.model[metric] };
+        return { name: runName(r).slice(0, 22), color: colourVar(r.model), dash: n > 0 || r.model === "linear", values: r.metrics.free.model[metric] };
       }),
     });
   }
@@ -722,6 +725,7 @@
     $("horizonField").hidden = config.test !== "short";
     setDrones();
     drawModelBox();
+    drawRuns();
     restart();
     if (start) drawCharts(true);
   }
@@ -780,7 +784,6 @@
   $("detail-missing").ontoggle = drawMissingChart;
   $("json").onclick = () => exportRuns("json");
   $("csv").onclick = () => exportRuns("csv");
-  dark.addEventListener("change", () => { setDrones(); drawScene(); });
   new ResizeObserver(() => { scene.resize(); if (run) drawScene(); }).observe($("stage"));
   addEventListener("resize", () => { drawCharts(true); drawCompare(); });
 

@@ -68,20 +68,23 @@ const Charts = (() => {
 
   const sig = (v) => (v === 0 ? "0" : Math.abs(v) >= 100 ? v.toFixed(0) : Number(v.toPrecision(2)).toString());
 
+  // In tables: nobody needs the digits of an error that is practically zero. Exports keep them.
+  const short = (v) => (v > 0 && v < 0.001 ? "< 0.001" : sig(v));
+
   // Direct labels at the right end, pushed apart so that they never overlap.
   function endLabels(svg, items, x, top, bottom) {
     items.sort((a, b) => a.y - b.y);
     let floor = top;
     for (const item of items) {
       item.at = Math.max(item.y, floor);
-      floor = item.at + 15;
+      floor = item.at + 18;
     }
     let ceiling = bottom;
     for (const item of [...items].reverse()) {
       item.at = Math.min(item.at, ceiling);
-      ceiling = item.at - 15;
-      el(svg, "line", { x1: x, x2: x + 10, y1: item.at, y2: item.at, style: `stroke:var(${item.color});stroke-width:3` });
-      el(svg, "text", { x: x + 14, y: item.at + 4, class: "ink" }, item.name);
+      ceiling = item.at - 18;
+      el(svg, "line", { x1: x, x2: x + 10, y1: item.at, y2: item.at, style: `stroke:var(${item.color});stroke-width:1.75;stroke-dasharray:${item.dash ? "4 2" : "none"}` });
+      el(svg, "text", { x: x + 14, y: item.at + 5, class: "ink" }, item.name);
     }
   }
 
@@ -89,7 +92,7 @@ const Charts = (() => {
   function errorChart(box, { horizons, series, unit }) {
     const [svg, w, h] = svgIn(box, `Error against prediction horizon, ${unit}`);
     const tip = tooltip(box);
-    const L = 56, R = w < 460 ? 96 : 150, T = 24, B = 36;
+    const L = 60, R = w < 460 ? 132 : 158, T = 28, B = 42;
     const values = series.flatMap((s) => s.values).filter((v) => v > 0);
     if (!values.length) return;
     const lo = Math.floor(Math.log10(Math.min(...values))), hi = Math.ceil(Math.log10(Math.max(...values)) + 1e-9);
@@ -101,18 +104,18 @@ const Charts = (() => {
       el(svg, "line", { x1: L, x2: w - R, y1: sy(10 ** d), y2: sy(10 ** d), class: "grid" });
       el(svg, "text", { x: L - 7, y: sy(10 ** d) + 4, "text-anchor": "end" }, d >= -3 ? String(Number((10 ** d).toPrecision(1))) : `1e${d}`);
     }
-    el(svg, "text", { x: 0, y: 11 }, `${unit} (log scale)`);
-    horizons.forEach((hz, i) => el(svg, "text", { x: sx(i), y: h - B + 16, "text-anchor": "middle" }, `${hz} s`));
+    el(svg, "text", { x: 0, y: 13 }, `${unit} (log scale)`);
+    horizons.forEach((hz, i) => el(svg, "text", { x: sx(i), y: h - B + 18, "text-anchor": "middle" }, `${hz} s`));
     el(svg, "text", { x: (L + w - R) / 2, y: h - 4, "text-anchor": "middle" }, "Prediction horizon");
     const cursor = el(svg, "line", { y1: T, y2: h - B, class: "cursor", visibility: "hidden", x1: 0, x2: 0 });
     for (const s of series) {
       el(svg, "polyline", {
         points: s.values.map((v, i) => `${sx(i)},${sy(v)}`).join(" "),
-        fill: "none", style: `stroke:var(${s.color});stroke-width:2;stroke-dasharray:${s.dash ? "6 4" : "none"}`,
+        fill: "none", style: `stroke:var(${s.color});stroke-width:1.75;stroke-dasharray:${s.dash ? "6 4" : "none"}`,
       });
-      s.values.forEach((v, i) => el(svg, "circle", { cx: sx(i), cy: sy(v), r: 4, style: `fill:var(${s.color});stroke:var(--surface);stroke-width:2` }));
+      s.values.forEach((v, i) => el(svg, "circle", { cx: sx(i), cy: sy(v), r: 3.5, style: `fill:var(${s.color});stroke:var(--surface);stroke-width:2` }));
     }
-    endLabels(svg, series.map((s) => ({ y: sy(s.values[s.values.length - 1]), color: s.color, name: s.name })), w - R + 6, T, h - B);
+    endLabels(svg, series.map((s) => ({ y: sy(s.values[s.values.length - 1]), color: s.color, name: s.name, dash: s.dash })), w - R + 6, T, h - B);
     onHover(box, (at) => {
       tip.hidden = at === null;
       cursor.setAttribute("visibility", at === null ? "hidden" : "visible");
@@ -133,7 +136,7 @@ const Charts = (() => {
   function timeChart(box, { points, series, unit, window: span, now, floor = unit === "N" ? 0.5 : 0.1 }) {
     const [svg, w, h] = svgIn(box, `Missing wrench over time, ${unit}`);
     const tip = tooltip(box);
-    const L = 46, R = w < 460 ? 72 : 118, T = 24, B = 36;
+    const L = 50, R = w < 460 ? 84 : 118, T = 28, B = 42;
     const x0 = Math.max(0, now - span);
     const all = points.flatMap((p) => series.map((s) => p[s.field])).filter(Number.isFinite);
     const peak = Math.max(...all.map(Math.abs), floor);
@@ -145,8 +148,8 @@ const Charts = (() => {
       el(svg, "line", { x1: L, x2: w - R, y1: sy(v), y2: sy(v), class: v === 0 ? "zero" : "grid" });
       el(svg, "text", { x: L - 7, y: sy(v) + 4, "text-anchor": "end" }, sig(v));
     }
-    el(svg, "text", { x: 0, y: 11 }, unit);
-    for (let t = Math.ceil(x0 / 2) * 2; t <= x0 + span; t += 2) el(svg, "text", { x: sx(t), y: h - B + 16, "text-anchor": "middle" }, String(t));
+    el(svg, "text", { x: 0, y: 13 }, unit);
+    for (let t = Math.ceil(x0 / 2) * 2; t <= x0 + span; t += 2) el(svg, "text", { x: sx(t), y: h - B + 18, "text-anchor": "middle" }, String(t));
     el(svg, "text", { x: (L + w - R) / 2, y: h - 4, "text-anchor": "middle" }, "Time (s)");
     if (!points.length) return;
     const ends = [];
@@ -155,11 +158,11 @@ const Charts = (() => {
       if (!line.length) continue;
       el(svg, "polyline", {
         points: line.map((p) => `${sx(p.t).toFixed(1)},${sy(p[s.field]).toFixed(1)}`).join(" "),
-        fill: "none", style: `stroke:var(${s.color});stroke-width:${s.width || 2};stroke-linejoin:round`,
+        fill: "none", style: `stroke:var(${s.color});stroke-width:${s.width || 1.75};stroke-linejoin:round`,
       });
       const last = line[line.length - 1];
-      el(svg, "circle", { cx: sx(last.t), cy: sy(last[s.field]), r: 4, style: `fill:var(${s.color});stroke:var(--surface);stroke-width:2` });
-      ends.push({ y: sy(last[s.field]), color: s.color, name: s.name });
+      el(svg, "circle", { cx: sx(last.t), cy: sy(last[s.field]), r: 3.5, style: `fill:var(${s.color});stroke:var(--surface);stroke-width:2` });
+      ends.push({ y: sy(last[s.field]), color: s.color, name: s.name, dash: s.dash });
     }
     endLabels(svg, ends, sx(points[points.length - 1].t) + 6, T, h - B);
     const cursor = el(svg, "line", { y1: T, y2: h - B, class: "cursor", visibility: "hidden", x1: 0, x2: 0 });
@@ -183,7 +186,7 @@ const Charts = (() => {
   function lineChart(box, { xs, series, unit, xLabel }) {
     const [svg, w, h] = svgIn(box, `${xLabel}, error in ${unit}. Arrow keys read the values`);
     const tip = tooltip(box);
-    const L = 46, R = w < 460 ? 100 : 150, T = 24, B = 36;
+    const L = 50, R = w < 460 ? 118 : 158, T = 28, B = 42;
     const peak = Math.max(...series.flatMap((s) => s.values), 0.1);
     const unitStep = 10 ** Math.floor(Math.log10(peak / 4));
     const step = [1, 2, 2.5, 5, 10].map((m) => m * unitStep).find((s) => s * 4 >= peak * 1.05) || 10 * unitStep;
@@ -196,19 +199,19 @@ const Charts = (() => {
       el(svg, "line", { x1: L, x2: w - R, y1: sy(v), y2: sy(v), class: i === 0 ? "zero" : "grid" });
       el(svg, "text", { x: L - 7, y: sy(v) + 4, "text-anchor": "end" }, String(Number(v.toPrecision(3))));
     }
-    el(svg, "text", { x: 0, y: 11 }, unit);
+    el(svg, "text", { x: 0, y: 13 }, unit);
     for (let x = Math.ceil(x0 / 10) * 10; x <= x1; x += 10) {
-      el(svg, "text", { x: sx(x), y: h - B + 16, "text-anchor": "middle" }, `${x > 0 ? "+" : ""}${x}`);
+      el(svg, "text", { x: sx(x), y: h - B + 18, "text-anchor": "middle" }, `${x > 0 ? "+" : ""}${x}`);
     }
     el(svg, "text", { x: w < 460 ? 0 : (L + w - R) / 2, y: h - 4, "text-anchor": w < 460 ? "start" : "middle" }, xLabel);
     const cursor = el(svg, "line", { y1: T, y2: h - B, class: "cursor", visibility: "hidden", x1: 0, x2: 0 });
     for (const s of series) {
       el(svg, "polyline", {
         points: s.values.map((v, i) => `${sx(xs[i]).toFixed(1)},${sy(v).toFixed(1)}`).join(" "),
-        fill: "none", style: `stroke:var(${s.color});stroke-width:2;stroke-dasharray:${s.dash ? "6 4" : "none"}`,
+        fill: "none", style: `stroke:var(${s.color});stroke-width:1.75;stroke-dasharray:${s.dash ? "6 4" : "none"}`,
       });
     }
-    endLabels(svg, series.map((s) => ({ y: sy(s.values[s.values.length - 1]), color: s.color, name: s.name })), w - R + 2, T, h - B);
+    endLabels(svg, series.map((s) => ({ y: sy(s.values[s.values.length - 1]), color: s.color, name: s.name, dash: s.dash })), w - R + 2, T, h - B);
     onHover(box, (at) => {
       tip.hidden = at === null;
       cursor.setAttribute("visibility", at === null ? "hidden" : "visible");
@@ -225,5 +228,5 @@ const Charts = (() => {
     if (box.hover !== undefined && box.hover !== null) box.hoverHandler(box.hover);
   }
 
-  return { errorChart, timeChart, lineChart, sig };
+  return { errorChart, timeChart, lineChart, sig, short };
 })();

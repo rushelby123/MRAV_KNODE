@@ -21,6 +21,11 @@
 - A real drone, or real logs. ROS 2 outside the container. Browsers other than Chrome, and a physical phone.
 - A lower observer gain with noisy sensors.
 
+**In progress: page revision.** Theme, text, layout, state estimation and training diagram are done. The figures on the
+page are still the old ones: `web/explainer/drawing-styles.html` shows the new one in two styles, to be chosen. Next are
+the other drawings, the Flight and Observer views, modelling steps 3 to 5 and the wrench curves. The GIF and the MP4
+still have the old colours.
+
 **Open the page**: open `web/index.html`, or run `uv run knode-lab` to train. Rebuild it with
 `uv run python web/build.py`.
 
@@ -73,6 +78,16 @@ For Gabriele. The page keeps the symbols of the paper. These points make them ex
     `G`, and its error in table I would do nothing. The drawing of step 2 uses the paper, the simulator the code.
 12. The learned models of the lab read body velocity and give a body wrench `r`; `phi_theta = M^-1 blkdiag(R, I) r`
     (`knode_drone.rigid.residual_acceleration`). So they also depend on `R`, unlike (29).
+
+13. The paper assumes that state and input are measured or accurately estimated, and writes the true `x` and `u`
+    everywhere. The page adds `y`, `x-bar`, `u-bar` (marked "not in the paper") for what the sensors give, and trains
+    and observes on those. With `x-bar = x`, as in every simulation here and in the paper, nothing changes.
+14. `QQ` (12x12: velocity and wrench) and `RR` (6x6) in `Observer_library.py` tune a filter that estimates the wrench.
+    It is a wrench observer, not a state estimator.
+
+**Noise in the lab**: no sensor model and no EKF. "With sensor noise" adds independent Gaussian errors to the recorded
+state (0.005 m, 0.03 m/s, 0.002 on the quaternion, 0.02 rad/s) and voltage (0.05 V) for training and scoring. The flight
+on screen, the default models and the observer table have no noise.
 
 **Observer table** (`results/observer.md`). The first numbers are reproduced within 5% with an Euler step, except two tiny
 cells in free flight: the torque of NeMO (0.0065 against 0.007 N m) and the force with the linear residual (0.0002 N with

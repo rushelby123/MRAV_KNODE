@@ -47,9 +47,17 @@ function equation(id) {
   if (!e) throw new Error(`unknown equation ${id}`);
   if (!numbers.has(id)) numbers.set(id, numbers.size + 1);
   const paper = e.paper?.startsWith("inside") ? `<span class="eqpaper">paper, ${e.paper}</span>` : e.paper ? `<span class="eqpaper">paper ${/,/.test(e.paper) ? "eqs." : "eq."} ${e.paper}</span>` : '<span class="eqpaper">not in the paper</span>';
-  const notes = [e.assume && `<b>Assumes:</b> ${escape(e.assume)}`, e.note && escape(e.note)].filter(Boolean).join(" ");
   return `<div class="eq" id="eq-${id}"><div class="eqbox" tabindex="0" role="group" aria-label="Equation ${numbers.get(id)}">${render(e.tex, true)}</div>`
-    + `<div class="eqside"><span class="eqno">(${numbers.get(id)})</span>${paper}</div>${notes ? `<p class="eqnote">${notes}</p>` : ""}</div>`;
+    + `<div class="eqside"><span class="eqno">(${numbers.get(id)})</span>${paper}</div></div>`;
+}
+// <assumptions of="a b"> collects what the equations of a step take for granted.
+function assumptions(ids) {
+  const items = ids.trim().split(/\s+/).map((id) => {
+    const e = content.equations[id];
+    if (!numbers.has(id)) throw new Error(`assumptions of ${id} before the equation`);
+    return `<li><b>(${numbers.get(id)})</b> ${escape([e.assume, e.note].filter(Boolean).join(" "))}</li>`;
+  });
+  return `<details class="assumptions"><summary>Assumptions</summary><ul>${items.join("")}</ul></details>`;
 }
 
 function symbolTable() {
@@ -72,6 +80,7 @@ const html = read("sections.html")
   .replace(/\{\{(\w+)\}\}/g, (_, k) => { if (!(k in values)) throw new Error("unknown value " + k); return values[k]; })
   .replace("<symbols></symbols>", symbolTable)
   .replace(/<eq id="(\w+)"><\/eq>/g, (_, id) => equation(id))
+  .replace(/<assumptions of="([^"]+)"><\/assumptions>/g, (_, ids) => assumptions(ids))
   .replace(/\\?\$([^$\n]+)\$/g, (_, tex) => render(tex));
 const math = { symbols: {}, labels: {} };
 for (const tex of content.labels) math.labels[tex] = render(tex);

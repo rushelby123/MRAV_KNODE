@@ -5,7 +5,7 @@ import { rotate } from "./geometry.js";
 export const MIN_FORCE = 0.1; // N
 export const MIN_TORQUE = 0.05; // N m
 export const TORQUE_TURN = 1; // N m for a full turn of the arc
-const COLORS = { real: "#257de0", physics: "#f47230", learned: "#00b894", linear: "#6a4ce2" };
+const COLORS = { real: "#1b1f24", physics: "#b4500f", learned: "#1a5fc4", linear: "#1a5fc4" };
 // Order of drawing, offset beside the true arrow (px) and radius of the torque arc (m).
 const STYLE = { real: { offset: 0, radius: 0.26 }, physics: { offset: -10, radius: 0.33 }, learned: { offset: 10, radius: 0.19 }, linear: { offset: 19, radius: 0.4 } };
 

@@ -16,3 +16,5 @@
 - Added the first part of the explanation above the simulator: the problem, the notation, the first two modelling steps
   and the training diagram. Equations are rendered at build time. The simulator waits until it is on screen.
 - Added the table of the wrench observers on the recorded flights (`experiments/observer.py`).
+- Page revision: light theme by default with an optional dark one, new palette with measured contrast, larger type, shared
+  margins, a shorter experiments table, state estimation in the notation, and a redrawn training diagram.

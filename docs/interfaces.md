@@ -230,5 +230,5 @@ recorded tests, so it is the floor of the gain, not the quality of a model.
 
 ## 8. Colours
 
-Real `#257de0` / dark `#338ced`, physics `#f47230` / `#e76624`, learned `#00b894` / `#00a888`, linear
-residual `#6a4ce2` / `#9887ef`. The colour follows the model, everywhere.
+Real `#1b1f24`, physics `#b4500f`, learned and linear `#1a5fc4` (linear dashed), residual `#b0246c`. Dark
+values are in `web/template.html`. The 3D scene uses the light values in both themes. The colour follows the model, everywhere.

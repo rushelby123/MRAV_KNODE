@@ -36,7 +36,7 @@
 // URL options, used by the checks: ?t=3.2 (paused there), view=side, simple, wrench, ghosts, quality=0..3
 (() => {
   const data = window.LAB_TRAJECTORY;
-  const colors = { real: "#257de0", physics: "#f47230", learned: "#00b894", linear: "#6a4ce2" };
+  const colors = { real: "#1b1f24", physics: "#b4500f", learned: "#1a5fc4", linear: "#1a5fc4" };
   const query = new URLSearchParams(location.search);
   const $ = (id) => document.getElementById(id);
   const scene = LabScene.create($("stage"), {

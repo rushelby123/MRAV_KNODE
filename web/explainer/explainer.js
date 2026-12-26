@@ -109,7 +109,7 @@ const Explainer = (() => {
         c.arrow([18, y + 6], [66, y + 6], "var(--real)", 6);
         c.text(42, y + 34, "push", "soft");
       }
-      c.text(270, y - 22, "The observer reports", "soft", "start");
+      c.text(270, y - 22, "The wrench observer reports", "soft", "start");
       const from = 270;
       if (pushed) c.arrow([from, y + 6], [from + scale, y + 6], "var(--real)", 7);
       const start = pushed ? from + scale + 4 : from;
@@ -225,8 +225,8 @@ const Explainer = (() => {
         b.dataset.column = i;
         grid.append(b);
       }
-      ["force x", "force y", "force z", "torque x (m)", "torque y (m)", "torque z (m)"].forEach((name, k) => {
-        grid.append(html("span", { className: "rowname" }, name));
+      ["force x", "force y", "force z", "torque x", "torque y", "torque z"].forEach((name, k) => {
+        grid.append(html("span", { className: "rowname" }, name, k < 3 ? "" : html("span", { className: "unit" }, " (m)")));
         for (let i = 0; i < 6; i++) {
           const value = Math.abs(G[k][i]) < 5e-4 ? 0 : G[k][i];
           grid.append(html("span", { className: i === selected ? "on" : "" }, value.toFixed(2).replace("-", "−")));
@@ -339,10 +339,26 @@ const Explainer = (() => {
     search.oninput = () => { for (const item of list.children) item.hidden = !item.dataset.words.includes(search.value.trim().toLowerCase()); };
     dialog.append(html("header", {}, search, html("button", { type: "button", onclick: () => dialog.close() }, "Close")), list);
     dialog.onclick = (e) => { if (e.target === dialog) dialog.close(); };
-    document.body.append(html("button", { type: "button", id: "keyopen", onclick: () => dialog.showModal() }, "Symbols"), dialog);
+    document.body.append(dialog);
+    $("keyopen").onclick = () => dialog.showModal();
+  }
+  function theme() {
+    const root = document.documentElement, button = $("theme");
+    const show = () => {
+      const dark = root.dataset.theme === "dark";
+      button.textContent = dark ? "Light" : "Dark";
+      button.setAttribute("aria-label", dark ? "Use the light page" : "Use the dark page");
+    };
+    button.onclick = () => {
+      if (root.dataset.theme === "dark") delete root.dataset.theme;
+      else root.dataset.theme = "dark";
+      try { localStorage.setItem("theme", root.dataset.theme || "light"); } catch { /* private window */ }
+      show();
+    };
+    show();
   }
   function navigation() {
-    const links = [...document.querySelectorAll(".nav a:not(.jump)")];
+    const links = [...document.querySelectorAll(".nav a")];
     const sections = links.map((a) => document.querySelector(a.hash));
     const mark = () => {
       let at = 0;
@@ -361,6 +377,7 @@ const Explainer = (() => {
     definitions();
     key();
     navigation();
+    theme();
     if (typeof Diagram !== "undefined") Diagram.create($("diagram"), DIAGRAM, MATH, { view: "training" });
   }
   return { start };

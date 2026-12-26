@@ -320,6 +320,11 @@ def main():
         "no input name for a delayed command (something like `u0` of `d` samples before), and the",
         "page would have to keep the last commands.",
     ]
+    if main_study:
+        lines += [
+            "",
+            "The same study where the air hardly damps the body rates: `motor_lag_drag0.002.md`.",
+        ]
     out = ROOT / "results"
     out.mkdir(exist_ok=True)
     name = "motor_lag" if main_study else f"motor_lag_drag{args.drag:g}"

@@ -330,7 +330,10 @@ def test_the_page_finds_the_shipped_quadrotor_models_by_key():
     shipped = [m for m in build.models() if m["setup"]["platform"] == "quadrotor"]
     plain = [m for m in shipped if "motor_lag" not in m["setup"]["effects"]]
     lagged = [m for m in shipped if "motor_lag" in m["setup"]["effects"]]
-    assert {m["model"] for m in plain} == {"linear", "linear+network", "paper"} and lagged
+    for found in (plain, lagged):
+        assert {m["model"] for m in found} == {"linear", "linear+network", "paper"}
+    assert all(m["lag"] is None for m in plain)
+    assert all(m["lag"]["tau"] == pytest.approx(0.03, rel=0.2) for m in lagged)
     for m in shipped:
         assert m["key"] == key(m["setup"]) and m["setup"]["effects"]["battery"] == 1
     presets = build.quadrotor_presets(build.models())

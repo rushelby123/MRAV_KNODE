@@ -15,11 +15,12 @@
   inputs, but least squares with the term `(V u)^2` matches it at 0.5 s and beats it at 2 s
   (`results/known_form.md`). Its merit is finding the form, not the accuracy.
 - The thesis weights do not improve rotation on flights with realistic thrusts, nor the estimate of the torque.
-- With velocity noise of 0.005 and gain 100/s, NeMO is hardly better than MO (2.64 against 2.74 N).
+- With noisy sensors and a gain of 10/s, NeMO beats MO but not an observer that always says zero (hexarotor).
+- Beyond the training flights the network can be behind the linear fit: aggressive maneuver, battery at half or less.
 
 **Not tried**
 - A real drone, or real logs. ROS 2 outside the container. Browsers other than Chrome, and a physical phone.
-- A lower observer gain with noisy sensors.
+- An observer gain chosen for noisy sensors, on validation flights with pushes. A lower one looks better (`results/lab.md`).
 
 **The page as a companion to a talk.** Fourteen screens, from the problem to the lab, each with a sentence, a figure and an
 equation; everything else is in the Notes of the screen. `Present` starts the talk: arrows, space or a remote move on,
@@ -131,17 +132,23 @@ time, with the paper network, three seeds and the validation flights only.
 - **No effect on the accuracy**: the batch, and the target (missing wrench of a sample, or state after one step). The
   missing wrench needs no integration, so a step costs about a fifth: that is what makes 20,000 of them cheap.
 - **Fine-tuning over 25 and 50 steps** is kept only if the validation loss improves. On the battery it lowers that loss by
-  15 to 20% and hardly moves the error at 2 s; without noise it does nothing on the hexarotor.
-- **Sensor noise.** Single samples alone are the worst choice in all six cases. Followed by 25 and 50 steps they have the
-  lowest validation loss on MG-1 with every seed, and tie on the wrong parameters with a training that starts from 25 steps,
-  in half the time. So there is one recipe for both cases. The linear fit is about ten times better than any
-  network there: 1.3 cm at 2 s against 11 to 15.
-- **Longer?** On the battery 60,000 steps lower the validation loss by 4% at most and leave the error at 16 cm: 20,000 stay.
+  21 to 24% and the error at 1 s from 4.1 to 3.9 cm, and leaves 16 cm at 2 s. On MG-1 without noise it changes nothing.
+- **Sensor noise.** The three recipes are close. Single samples alone have the highest validation loss in all six cases,
+  but by less than 2%, and on MG-1 they have the lowest error at 2 s. Followed by 25 and 50 steps they have the lowest loss
+  on MG-1 with every seed, and tie on the wrong parameters with a training that starts from 25 steps, in half the time. So
+  there is one recipe for both cases. The linear fit is about ten times better than any network there, 1.3 cm at 2 s
+  against 11 to 15, in predictions that start from the true state.
+- **Longer?** On the battery 60,000 steps lower the validation loss by 1 to 4% and leave the error at 16 cm: 20,000 stay.
 
 ## Fixed experiments: the prototype and this training
 
-`results/lab.md`: eight test flights that no choice has looked at, three seeds. The prototype is the NumPy one
-of the plan. Position error in free flight, and force error of the observers with a gain of 100/s.
+`results/lab.md`: eight test flights, three seeds. The prototype is the NumPy one of the plan. Position error in free
+flight, and force error of the observers with a gain of 100/s.
+
+**What the test flights did decide.** They never entered a training. But the prototype was scored on them, and the choice of
+the experiments and the first stage of the training come from it. The training itself was then chosen on validation
+flights. So the shipped models were scored again on three sets of flights made after every choice
+(`results/new_flights.md`): the conclusions below hold there too.
 
 | | 0.5 s | 1 s | 2 s | no push | with push |
 |---|---|---|---|---|---|
@@ -158,10 +165,17 @@ of the plan. Position error in free flight, and force error of the observers wit
 | network / NeMO, prototype | below 0.1 cm | below 0.1 cm | 0.1 cm | not run | not run |
 | here | 0.01 cm | 0.04-0.05 cm | 0.13-0.15 cm | 0.002 N | 0.031 N |
 
-The table is reproduced. The small differences of the observers come from the flights: four of each kind in the
-prototype, all eight here. The strongest push is 2.4 N as a vector; the 1.9 N of the plan is its largest component.
+The table is reproduced, with the network a little worse here at 1 and 2 s: with wrong parameters it is off by 1.1 to 1.3 cm
+at 2 s, the prototype by 0.5 to 1.1. The small differences of the observers come from the flights: four of each kind in
+the prototype, all eight here. The strongest push is 2.4 N as a vector; the 1.9 N of the plan is its largest component.
 
-- **The network improves on the physics at 2 s in all four experiments**, by a factor of 50 or more.
+- **The network improves on the physics at 2 s in all four experiments.** On the new flights by 29 to 57 times on the battery,
+  and by more than 700 on the hexarotor. With noise by 3 to 37 times, and on the hexarotor little more is possible: from a
+  noisy start a model without errors misses by 29 to 41 cm, the network by 31 to 49.
+- **One flight can make the whole error.** `lab.md` lists the eight flights one by one. On the hexarotor a single flight
+  makes 99% or more of the mean square error of the page's network at 2 s. With wrong parameters the three new sets give
+  0.1 cm instead of 1.1. The ranges over three training seeds do not show this: on the battery they go from 19 to 20 cm,
+  while the sets of flights go from 18 to 40.
 - **On the hexarotor the linear fit is better still**, below 0.01 cm everywhere: what is missing is linear in the state and
   in the thrusts. The network is there because the paper uses it.
 - **The errors of the network come from a few places.** `experiments/talk.py` cuts the free test flights with wrong
@@ -170,14 +184,32 @@ prototype, all eight here. The strongest push is 2.4 N as a vector; the 1.9 N of
   make the root mean square of the table. The linear fit does not suffer from this here, because what is missing is linear
   outside the range too. Screen 14 shows the same limit: under a steady push of 4 N the network also reports 0.4 N upwards.
 - **Battery**, NeMO measured here for the first time: MO is off by 2.4 N (2.2 with a push), NeMO by 0.05 N with the network
-  and 0.17 with the linear fit. Predicting 2 s ahead the network is off by 19 to 20 cm, the linear fit by 87.
+  and 0.17 with the linear fit. Predicting 2 s ahead the network is off by 19 to 20 cm, the linear fit by 87. On the new
+  flights 18 to 40 against 88 to 96: the network is 2 to 5 times better, where the plan said four.
+- **Beyond the training flights.** The page flies the aggressive maneuver at full size, the training at 70%. In every
+  experiment at least 29% of its samples have inputs outside the training range, and none in the other maneuvers. On the
+  battery, with half of the charge or less, the network is then behind the linear fit: 6.0 m against 3.0 after 2 s at 30%,
+  with the physics at 17. The page says so under the maneuver and in the notes, and two tests check both.
 - **Sensor noise**, gain 10/s. With wrong parameters and a push MO is off by 4.0 N and NeMO by 1.3, as in the prototype. On
-  MG-1 NeMO hardly wins, 1.45 N against 1.54: the noise covers the error of that model. The page says that what is left
-  is mostly noise.
-- **A limit of both observers: the mass.** A push moves the real mass, and the observer reads that motion with the mass of
-  the model, so it reports the push times believed mass over real mass: 85% of it with wrong parameters, 88% with the unknown
-  load, 97.5% with MG-1. The same holds for the torque and the inertia. No model learned on flights without pushes can
-  correct it. It is why the error with a push stays at 0.15 N; the page says it, and a test measures it.
+  MG-1 NeMO hardly wins, 1.45 N against 1.54: the noise covers the error of that model. **An observer that always says
+  zero does better than NeMO on the hexarotor**, 1.0 to 1.1 N against 1.3 to 1.5. On the battery it does worse, 0.77
+  against 0.54. The page says it next to the switch. A gain of 2 to 3/s would bring NeMO to 0.60 to 0.66 N on the hexarotor
+  (`lab.md`), but that was read on the test flights. To choose it properly, validation flights with pushes are needed, and
+  there are none.
+- **MO can be set to zero before the push.** Without the mean of what it reports from 0.2 to 1 s, when nobody has pushed
+  yet, its error with a push falls from 3.9 to 0.60 N (wrong parameters), from 5.7 to 0.59 (unknown load), from 0.53 to 0.16
+  (MG-1) and from 2.2 to 0.36 (battery). NeMO is still ahead, 4 to 7 times and not 17 to 42. What this cannot remove is the part
+  of the model error that changes in flight.
+- **The unknown load is a real force.** In hover MO reports 5.6 N there, and 3.9 of them are the weight of the load. It is
+  not a mistake to call it external: NeMO has learned it as part of the drone, which is what one wants to find a push.
+- **A limit of NeMO: the mass.** A push moves the real mass, and the observer reads that motion with the mass of the model, so
+  it reports the push times believed mass over real mass: 85% of it with wrong parameters, 88% with the unknown load,
+  97.5% with MG-1. The same holds for the torque and the inertia. No model learned on flights without pushes can correct it.
+  It is why the error with a push stays at 0.15 N; the page says it, and a test measures it. MO does not read that share:
+  its rotors are wrong too, so its estimate also moves when the autopilot answers the push, and it reads 99 to 110% of it.
+- **The pushes of the unknown load are the ones the drone can bear.** A flight that leaves the limits of the rotors is drawn
+  again, up to 20 times. With the load two of the eight pushed flights needed 14 draws, and in each new set one could not be
+  flown at all. So the strongest pushes are missing from that experiment.
 
 ## Way of working
 

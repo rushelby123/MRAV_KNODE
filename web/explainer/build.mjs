@@ -73,8 +73,9 @@ const rms = (parts) => (Math.hypot(...parts) < 0.001 ? "less than 0.001" : two(M
 const observer = JSON.parse(read("../../results/observer.json")).rk4;
 // The experiment of the page, without noise. The page shows the first seed.
 const lab = JSON.parse(read("../../results/lab.json"));
-const trained = (model) => lab.runs.filter((r) => r.preset === talk.setup && r.model === model && !r.noise).sort((a, b) => a.seed - b.seed).map((r) => r.metrics);
-const [network] = trained("paper"), [linear] = trained("linear");
+const trained = (model, noise = 0) => lab.runs.filter((r) => r.preset === talk.setup && r.model === model && r.noise === noise).sort((a, b) => a.seed - b.seed).map((r) => r.metrics);
+const [network] = trained("paper"), [linear] = trained("linear"), [noisy] = trained("paper", 1);
+const [reference] = lab.references[talk.setup], each = lab.each_flight[talk.setup].position.paper;
 const ahead = network.horizons.indexOf(2), after = (m) => m.free.model.position[ahead];
 const push = (m, split) => two(m.observer[split].model.force);
 const values = {
@@ -111,6 +112,12 @@ const values = {
   nemo_quiet: push(network, "free"),
   linear_quiet: push(linear, "free"),
   strongest: two(lab.strongest_push[talk.setup]),
+  run_others: length([...each].sort((a, b) => a - b).at(-2)),
+  mo_zeroed: two(reference.wrench.zeroed.force),
+  zeroed_ratio: Math.round(reference.wrench.zeroed.force / network.observer.wrench.model.force).toString(),
+  mo_noisy: noisy.observer.wrench.physics.force.toFixed(1),
+  nemo_noisy: noisy.observer.wrench.model.force.toFixed(1),
+  mean_push: reference.wrench.zero.force.toFixed(1),
 };
 
 const html = read("sections.html")

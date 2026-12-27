@@ -75,7 +75,8 @@ observer, which has no future to predict, reads the current one.
 - Recorded flights only reproduce the thesis. Their rotor thrusts go from -113 to +116 N, while hover
   needs 4.9 N, and `recorded-5e86b7e` hides a friction that the lab drone does not have.
 - Every model shown in the lab, except `thesis`, is trained and tested on `generated` flights, with thrusts
-  inside the real limits. Test flights use other seeds and other maneuver parameters than training.
+  inside the real limits. Test flights use other seeds and other maneuver parameters than training, apart from
+  hover, which has none.
 - `Test_data_0` equals `Training_data_0`: leave it out of every new test set. New results on recordings use
   tests 1-3 (free flight) and 4-10 (external wrench), and state the thrust range.
 - `effects` always apply to the real drone. For `D` this is the definition of the paper (eq. 28 and table I,

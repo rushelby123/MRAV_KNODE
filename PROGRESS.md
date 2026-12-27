@@ -94,10 +94,30 @@ Plan: `KNODE_LAB_PLAN.md`. Contracts: `docs/interfaces.md`. Branch: `feature/kno
 | Step | State |
 | --- | --- |
 | 1. New training stage, one change at a time | done, `NOTES.md` "Training: which changes matter" |
-| 2. Check of the comparison, no test data in training | in progress |
+| 2. Check of the comparison, no test data in training | done: no test data in training, all numbers reproduced, claims corrected (below) |
 | 3. Long training of the fixed experiments, observers | done, `results/lab.md` |
 | 4. Three tabs, experiment cards, read-only parameters | done |
 | 5. Screens 12 to 14: free run, observer, wrench | done |
 | Stop: the author looks at screens 12 and 14 | waiting |
 | 6. GIF and MP4: free run, then the wrench | |
 | 7. README and final check | |
+
+### The independent check of step 2
+
+A reviewer with code of its own (integration, network, observer, errors) recomputed the 56 models of the fixed experiments:
+the largest difference is 3e-6. The 24 of seed 0 were trained again with every test flight replaced by invalid numbers, and the
+weights came out identical. What it found, measured again here before correcting it:
+
+- The network loses to the linear fit in the aggressive maneuver, with the battery at half or less. The page now says that this
+  maneuver goes beyond the training flights.
+- "No choice has looked at the test flights" was false: the prototype of the plan was scored on them. Corrected, and checked on
+  new flights (`experiments/new_flights.py`).
+- "A limit of both observers: the mass" holds for NeMO only.
+- With noise an observer that always says zero beats NeMO on the hexarotor. Now next to the switch.
+- MO set to zero before the push is a stronger rival: 0.6 N and not 3.9. Now in `lab.md` and in the notes of screen 14.
+- One flight in eight can make the whole error of the network. `lab.md` now lists them one by one.
+- After ten redraws a flight could get the seed of another split. No published flight had: all 500 were flown again with the
+  corrected seeds and are identical, bit by bit.
+- "15 to 20%" for the gain of the fine-tuning had no source. It is 21 to 24%, in `training_recipe.md`.
+
+Not covered: the simulator itself, and screens 12 to 14, which were written after the copy that was checked.

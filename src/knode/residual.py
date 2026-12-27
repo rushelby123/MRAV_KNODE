@@ -243,6 +243,7 @@ def observer_error(
     dt=0.004,
     measured=None,
     skip: int = 250,
+    tare: slice | None = None,
 ) -> dict:
     """RMSE of the external wrench told by the observer: {"force": N, "torque": N m}.
 
@@ -251,6 +252,9 @@ def observer_error(
     out. With `measured` (the same flights seen by noisy sensors) the observer reads those. The
     recorded wrench is only compared with the estimate. The observer has no future to predict, so
     a model that reads the voltage gets the present one.
+
+    `tare` are samples before any push: the mean estimate over them is taken off that flight. It is
+    the simplest correction of an observer, with nothing learned.
     """
     seen = measured or flights
     squares = []
@@ -269,8 +273,10 @@ def observer_error(
         states = np.stack([s.state for _, s in pairs], 1)
         commands = np.stack([f.command for f in inputs], 1)
         truth = np.stack([f.wrench for f, _ in pairs], 1)
-        error = observe(dynamics, states, commands, dt, gain, function) - truth
-        squares.append(error[skip:].reshape(-1, 6) ** 2)
+        estimate = observe(dynamics, states, commands, dt, gain, function)
+        if tare is not None:
+            estimate = estimate - estimate[tare].mean(0)
+        squares.append((estimate - truth)[skip:].reshape(-1, 6) ** 2)
     squares = np.concatenate(squares)
     parts = {"force": slice(0, 3), "torque": slice(3, 6)}
     return {k: float(np.sqrt(squares[:, part].sum(1).mean())) for k, part in parts.items()}

@@ -270,13 +270,15 @@
   }
 
   // A push moves the real mass, and the observer reads the motion with the mass of the model. The
-  // learned model cannot correct this: it is trained on flights without pushes.
+  // learned model cannot correct this: it is trained on flights without pushes. The MO does not read
+  // the same share: its wrong rotors change the estimate too, as soon as the autopilot answers.
   function drawMassNote() {
     const { params } = DATA[platform()], { errors = {}, effects = {} } = setup();
     const real = params.mass + (effects.payload || 0), believed = params.mass * (1 + (errors.mass || 0));
     const off = 100 * (believed / real - 1);
     $("massNote").hidden = Math.abs(off) < 1;
-    $("massNote").textContent = `A limit of both observers: with this setup they read ${Math.abs(off) < 9.95 ? Math.abs(off).toFixed(1) : Math.abs(off).toFixed(0)}% ${off < 0 ? "less" : "more"} force than the push has. The model believes ${believed.toFixed(2)} kg, the drone weighs ${real.toFixed(2)} kg, and no training flight had a push that could show it.`;
+    $("massNote").textContent = `A limit of NeMO: with this setup it reads ${Math.abs(off) < 9.95 ? Math.abs(off).toFixed(1) : Math.abs(off).toFixed(0)}% ${off < 0 ? "less" : "more"} force than the push has. The model believes ${believed.toFixed(2)} kg, the drone weighs ${real.toFixed(2)} kg, and no training flight had a push that could show it.`
+      + (effects.payload > 0 ? ` The weight of the load, ${(9.81 * effects.payload).toFixed(1)} N, is a real force: MO reports it too, NeMO has learned it as part of the drone.` : "");
   }
 
   function drawFacts() {
@@ -440,7 +442,11 @@
     $("noisy").disabled = !(has(clean) && has(withNoise));
     $("noisy").title = has(withNoise) ? "" : "No model was trained with sensor noise for this setup";
     $("noiseNote").hidden = !noisy();
-    $("noiseNote").textContent = `The observer sees a noisy state, so it filters more: gain ${DATA.gains.noisy}/s instead of ${DATA.gains.clean}/s. What is left of the error of NeMO is mostly noise.`;
+    const nemo = trained()[kind()].metrics?.observer?.wrench?.model.force, push = config.experiment.push;
+    $("noiseNote").textContent = `The observer sees a noisy state, so it filters more: gain ${DATA.gains.noisy}/s instead of ${DATA.gains.clean}/s. What is left of the error of NeMO is mostly noise`
+      + (nemo && push ? `: ${newtons(nemo)} on the test flights with pushes, where an observer that always says zero is off by ${newtons(push)}.` : ".");
+    // The training flights have this maneuver too, at 70% of its size.
+    $("beyond").hidden = config.maneuver[config.tab] !== "aggressive";
     $("testText").textContent = TESTS[config.test];
     $("horizonField").hidden = wrenchTab() || config.test !== "short";
     $("restart").textContent = wrenchTab() ? "Restart" : "Run again";

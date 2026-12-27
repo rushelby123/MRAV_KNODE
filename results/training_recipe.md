@@ -43,3 +43,13 @@ No test flight is used.
 | one sample at a time | 0.79 to 0.95 | 3 to 3.4 | 13 to 17 | 3.881 3.869 3.868 |
 | one sample at a time, then 25 and 50 steps | 0.57 to 0.73 | 2 to 2.6 | 11 to 15 | 3.828 3.817 3.825 |
 | 25 and 50 steps from the start | 0.42 to 0.5 | 1.6 to 2 | 13 to 17 | 3.824 3.827 3.819 |
+
+## Battery, no noise: the whole training
+
+| Training | 0.5 s | 1 s | 2 s | validation loss ×1e4 after each stage, one group per seed |
+|---|---|---|---|---|
+| Physics model | 27 | 120 | 800 | |
+| Linear fit | 1.6 | 6.2 | 26 | |
+| 20,000 single samples | 0.97 | 4 to 4.1 | 16 | 1.89 1.89, 1.90 1.90, 1.86 1.86 |
+| 20,000 single samples, then 25 and 50 steps | 0.9 to 0.91 | 3.8 to 3.9 | 16 | 1.89 1.62 1.49, 1.90 1.61 1.44, 1.86 1.61 1.46 |
+| 60,000 single samples, then 25 and 50 steps | 0.9 to 0.91 | 3.8 to 3.9 | 16 | 1.81 1.59 1.45, 1.85 1.59 1.43, 1.83 1.57 1.40 |

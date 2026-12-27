@@ -241,6 +241,7 @@ summary { cursor: pointer; }
             <label><input type="radio" name="maneuver" value="eight"><span>Eight</span></label>
             <label><input type="radio" name="maneuver" value="aggressive"><span>Aggressive</span></label>
           </div>
+          <p id="beyond" class="note small" style="margin-top:8px" hidden>Beyond the training flights: here the learned models extrapolate.</p>
         </fieldset>
 
         <div id="battery" class="battery" hidden>
@@ -400,6 +401,7 @@ summary { cursor: pointer; }
       <p>The hexarotor is the drone of the thesis: 2.81 kg, six tilted rotors, and the thrust of each rotor as input. The quadrotor weighs 1 kg and has a four-cell battery; its input is the motor command, 0 to 1. Its learned model reads the measured voltage: a prediction holds the value of its start, the observer reads the present one.</p>
       <p>The networks are those of the first training seed. The spread over three seeds is in <code>results/lab.md</code>.</p>
       <p>On the hexarotor what the model misses is linear in the state and in the thrusts: a linear fit does as well as a network or better, so it is shown next to every result. On the battery it is not linear, and there the network is ahead. Least squares with the right formula already known would match it: <code>results/known_form.md</code>.</p>
+      <p>The maneuver "Aggressive" goes beyond the training flights, where a network can be far off. With the battery at half or less, the linear fit stays closer to the real drone than the network does.</p>
       <p>The state estimator is assumed perfect, apart from the option "Noisy sensors": independent random errors on position, velocity, attitude and body rates, and on the voltage. Without noise the observers have a gain of 100/s and lag by 10 ms. With noise the gain is 10/s, and the learned model is one trained on noisy data.</p>
     </details>
   </section>

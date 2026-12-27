@@ -1,23 +1,34 @@
 """The fixed experiments of the page: no choice of the first two tabs may lack a trained model."""
 
+import functools
 import importlib.util
 import json
 import re
 import shutil
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 from knode import runs
-from knode_drone.setup import EXPERIMENTS, PRESETS, key
+from knode_drone.setup import EXPERIMENTS, PRESETS, Setup, key
 
 ROOT = Path(__file__).parents[1]
-spec = importlib.util.spec_from_file_location("web_build", ROOT / "web" / "build.py")
-web_build = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(web_build)
-DATA = web_build.lab_data()
+
+
+def script(path):
+    """A script of the repository, as a module."""
+    spec = importlib.util.spec_from_file_location(Path(path).stem, ROOT / path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+DATA = script("web/build.py").lab_data()
+export_models = script("experiments/export_models.py")
+range_of_training = script("experiments/talk.py").range_of_training
 KINDS = ("linear", "linear+network", "paper")
 needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
 
@@ -63,6 +74,30 @@ def test_every_experiment_has_every_model(name, noise):
             assert observer[split]["model"]["force"] < observer[split]["physics"]["force"]
 
 
+def test_the_tables_are_those_of_the_results():
+    """results/lab.md is written from lab.json: if this fails, export_models.py --tables."""
+    lab = json.loads((ROOT / "results" / "lab.json").read_text())
+    text = (ROOT / "results" / "lab.md").read_text()
+    assert "\n".join(export_models.fixed_experiments(lab)) in text
+
+
+@pytest.mark.parametrize("name", EXPERIMENTS)
+def test_nemo_beats_the_classical_observer_set_to_zero_before_the_push(name):
+    """The fair comparison: an observer can be tared when nobody pushes. NOTES.md: 4 to 7 times."""
+    lab = json.loads((ROOT / "results" / "lab.json").read_text())
+    clean, noisy = lab["references"][name]
+    for kind in ("paper", "linear+network"):
+        nemo = models(name, 0)[kind]["metrics"]["observer"]["wrench"]
+        assert nemo["physics"]["force"] > clean["wrench"]["zeroed"]["force"]
+        ratio = clean["wrench"]["zeroed"]["force"] / nemo["model"]["force"]
+        assert 3.5 < ratio < 9
+    # With noise the page gives the error of an observer that always says zero, next to the NeMO's.
+    shown = next(e["push"] for e in DATA["experiments"] if e["id"] == name)
+    assert shown == clean["wrench"]["zero"]["force"] == noisy["wrench"]["zero"]["force"]
+    nemo = models(name, 1)["paper"]["metrics"]["observer"]["wrench"]["model"]["force"]
+    assert (nemo > shown) == (PRESETS[name].platform == "hexarotor")
+
+
 @needs_node
 def test_facts_describe_the_setup():
     code = (
@@ -105,17 +140,20 @@ def test_a_free_run_starts_together_and_freezes_after_two_seconds():
 
 
 @needs_node
-def test_a_wrong_mass_scales_the_estimated_push():
-    """The limit stated in the wrench tab: the estimate is the push times believed / real mass."""
+def test_a_wrong_mass_scales_the_push_that_nemo_reads():
+    """The limit stated in the wrench tab: believed over real mass, for the NeMO only. The rotors of
+    the physics model are wrong too, so the MO reads another share of the push."""
     code = """
       const Lab = require('./web/lab.js'), cases = JSON.parse(require('fs').readFileSync(0));
       console.log(JSON.stringify(cases.map(({d, setup, model}) => {
         const run = Lab.createRun({params: d.params, gains: d.gains, altitude: d.altitude, axes: d.maneuvers.hover,
                                    setup, test: 'wrench', models: {learned: model}});
+        const x = () => [run.estimates.learned[0], run.estimates.physics[0]];
         while (run.t < 2) run.step();
-        run.pushNow({duration: 1.5, wrench: [4, 0, 0, 0, 0, 0]});
-        while (run.t < 3) run.step();
-        return [run.ghosts.length, run.estimates.learned[0]];
+        const before = x();
+        for (let t = 2; t < 5; t += 0.9) run.pushNow({start: t, duration: 1.2, wrench: [4, 0, 0, 0, 0, 0]});
+        while (run.t < 5) run.step();
+        return [run.ghosts.length, ...x().map((v, i) => (v - before[i]) / 4)];
       })));
     """  # noqa: E501
     names = ("wrong-parameters", "unknown-load", "MG-1")
@@ -124,12 +162,78 @@ def test_a_wrong_mass_scales_the_estimated_push():
         for n in names
     ]
     mass = DATA["hexarotor"]["params"]["mass"]
-    for name, (ghosts, estimate) in zip(names, node(code, cases), strict=True):
+    for name, (ghosts, nemo, mo) in zip(names, node(code, cases), strict=True):
         setup = PRESETS[name]
         believed = mass * (1 + setup.errors.get("mass", 0))
         real = mass + setup.effect("payload")
         assert ghosts == 0  # no predictions in this test
-        assert estimate == pytest.approx(4 * believed / real, rel=0.01)
+        assert nemo == pytest.approx(believed / real, rel=0.01)
+        assert mo > 1.03
+
+
+FREE_RUN = """
+  const Lab = require('./web/lab.js'), {rig, setup, models, maneuvers} = JSON.parse(require('fs').readFileSync(0));
+  console.log(JSON.stringify(maneuvers.map((name) => {
+    const run = Lab.createRun({params: rig.params, gains: rig.gains, altitude: rig.altitude, axes: rig.maneuvers[name],
+                               setup, test: 'free', models});
+    const state = [], command = [], voltage = [];
+    while (!run.stopped) {
+      state.push(run.real.state.slice());
+      voltage.push(run.real.voltage ?? null);
+      run.step();
+      command.push(run.command.slice());
+    }
+    const n = run.numbers();
+    return {name, state, command, voltage, physics: n.physics.dist, network: n.learned.dist, linear: n.linear.dist};
+  })));
+"""  # noqa: E501
+
+
+def free_runs(name, charge=None):
+    """The free runs of the page, one per maneuver, with the network and the linear fit."""
+    trained, setup = models(name, 0), PRESETS[name].to_dict()
+    if charge:
+        setup["effects"]["battery"] = charge
+    rig = DATA[setup["platform"]]
+    case = {"rig": rig, "setup": setup, "maneuvers": list(rig["maneuvers"])}
+    case["models"] = {"learned": trained["paper"], "linear": trained["linear"]}
+    return node(FREE_RUN, case)
+
+
+@needs_node
+@pytest.mark.parametrize("charge", [0.3, 0.4, 0.5, 0.7, 1.0])
+def test_who_wins_on_the_battery(charge):
+    """What the page says: the network is ahead of the linear fit, not in the aggressive maneuver
+    with half of the charge or less."""
+    for run in free_runs("quadrotor-battery", charge):
+        behind = run["name"] == "aggressive" and charge <= 0.5
+        assert (run["network"] > run["linear"]) == behind, run["name"]
+
+
+@functools.lru_cache
+def training_flights(drone: str):
+    """The published ones, flown again: the errors of the model do not change them."""
+    drone, config = runs.identity(Setup.from_dict(json.loads(drone))), runs.Config()
+    plan = runs.plan("train", config, platform=drone.platform)
+    return runs._fly_all([(drone, *item, config.seconds) for item in plan], runs.FLIGHT_PROCESSES)
+
+
+@needs_node
+@pytest.mark.parametrize("name", EXPERIMENTS)
+def test_only_the_aggressive_maneuver_goes_beyond_the_training_flights(name):
+    """The page warns that the learned models extrapolate there, and nowhere else."""
+    setup, model = PRESETS[name], models(name, 0)["paper"]
+    drone = json.dumps(Setup(setup.platform, effects=setup.effects).to_dict())
+    usual = range_of_training(model, training_flights(drone))
+    for run in free_runs(name, 0.7 if setup.effect("battery") else None):
+        volts = None if run["voltage"][0] is None else np.array(run["voltage"])
+        seen = SimpleNamespace(
+            state=np.array(run["state"]), command=np.array(run["command"]), voltage=volts
+        )
+        outside = 1 - usual(seen).mean()
+        assert (outside > 0.2) if run["name"] == "aggressive" else (outside == 0), run["name"]
+    page = (ROOT / "web" / "app.js").read_text()
+    assert '$("beyond").hidden = config.maneuver[config.tab] !== "aggressive"' in page
 
 
 @needs_node

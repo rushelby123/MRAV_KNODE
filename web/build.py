@@ -64,8 +64,18 @@ def models() -> list[dict]:
 
 
 def experiments() -> list[dict]:
-    """The fixed experiments, in the order of the page: the first one is the default."""
-    return [{"id": n, "name": t, "setup": PRESETS[n].to_dict()} for n, t in EXPERIMENTS.items()]
+    """The fixed experiments, in the order of the page: the first one is the default. `push` is the
+    root mean square of the pushes of its test flights [N]: the error of never seeing any."""
+    known = json.loads((HERE.parent / "results" / "lab.json").read_text())["references"]
+    return [
+        {
+            "id": name,
+            "name": title,
+            "setup": PRESETS[name].to_dict(),
+            "push": known[name][0]["wrench"]["zero"]["force"],
+        }
+        for name, title in EXPERIMENTS.items()
+    ]
 
 
 def starts(shipped: list[dict]) -> list[dict]:

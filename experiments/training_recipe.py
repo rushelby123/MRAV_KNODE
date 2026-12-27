@@ -1,12 +1,14 @@
 """Which changes of the training matter? One at a time, judged on the validation flights only.
 
-    uv run python experiments/training_recipe.py            # both parts, a few minutes
+    uv run python experiments/training_recipe.py            # every part, a few minutes
     uv run python experiments/training_recipe.py --part noise
 
 Until version 1 of the lab models, the paper network did not improve the physics model of MG-1 two
 seconds ahead. Part "stage" goes from that training to the present one, adding and removing one
 change at a time. Part "noise" asks whether the new first stage, which reads one sample at a time,
-is still a good idea when the samples are noisy. No test flight is read here.
+is still a good idea when the samples are noisy. Part "battery" asks what the stages after the first
+add where the missing part is not linear, and whether a longer first stage helps. No test flight is
+read here.
 
 Writes results/training_recipe.{md,json}.
 """
@@ -72,6 +74,12 @@ RECIPES = {
     ),
 }
 NOISY = ("MG-1", "wrong-parameters")
+BATTERY = {
+    "20,000 single samples": (NEW, CHECK),
+    "20,000 single samples, then 25 and 50 steps": STAGES,
+    "60,000 single samples, then 25 and 50 steps": (replace(NEW, iterations=60_000), *STAGES[1:]),
+}
+PARTS = {"stage": VARIANTS, "noise": RECIPES, "battery": BATTERY}
 
 
 def run(job) -> dict:
@@ -82,11 +90,11 @@ def run(job) -> dict:
     dynamics = make_model_dynamics(setup)
     names, branches = layout(setup.platform)
     seen = {split: flights[split] for split in ("train", "validation")}
-    stages, whiten = RECIPES.get(label), True
+    stages, whiten = PARTS[part][label], True
     if part == "noise":
         seen = {k: runs.add_noise(f, len(k)) for k, f in seen.items()}
-    else:
-        first, whiten = VARIANTS[label]
+    elif part == "stage":
+        first, whiten = stages
         stages = (first, CHECK)
     began = time.perf_counter()
     nets, info = fit_network(
@@ -104,7 +112,8 @@ def run(job) -> dict:
     # Predictions from the true state: what matters here is the model, not the noise at its start.
     error = rollout_error(dynamics, flights["validation"], model, HORIZONS)
     return {"part": part, "preset": preset, "label": label, "seed": seed,
-            "loss": info["best"], "iterations": info["iterations"], "seconds": seconds,
+            "loss": info["best"], "after": info["stages"], "iterations": info["iterations"],
+            "seconds": seconds,
             "position": error["position"], "linear": error["linear"]}  # fmt: skip
 
 
@@ -146,13 +155,18 @@ def report(results: list[dict], references: dict) -> list[str]:
         ("stage", "MG-1"): "MG-1, no noise: the first stage alone",
         ("noise", "MG-1"): "MG-1, with sensor noise",
         ("noise", "wrong-parameters"): "Wrong parameters, with sensor noise",
+        ("battery", "quadrotor-battery"): "Battery, no noise: the whole training",
+    }
+    last_column = {
+        "stage": "steps made",
+        "noise": "validation loss ×1e4",
+        "battery": "validation loss ×1e4 after each stage, one group per seed",
     }
     for (part, preset), title in titles.items():
         found = [r for r in results if r["part"] == part and r["preset"] == preset]
         if not found:
             continue
-        loss = "validation loss ×1e4" if part == "noise" else "steps made"
-        lines += ["", f"## {title}", "", f"| Training {head} | {loss} |"]
+        lines += ["", f"## {title}", "", f"| Training {head} | {last_column[part]} |"]
         lines.append("|---" * (len(HORIZONS) + 2) + "|")
         for name, errors in references[f"{part} {preset}"].items():
             lines.append(f"| {name} | " + " | ".join(cm(e) for e in errors) + " | |")
@@ -161,6 +175,8 @@ def report(results: list[dict], references: dict) -> list[str]:
             cells = [spread([r["position"][i] for r in rows]) for i in range(len(HORIZONS))]
             if part == "noise":
                 last = " ".join(f"{1e4 * r['loss']:.3f}" for r in rows)
+            elif part == "battery":
+                last = ", ".join(" ".join(f"{1e4 * v:.2f}" for v in r["after"]) for r in rows)
             else:
                 steps = sorted({r["iterations"] for r in rows})
                 last = str(steps[0]) if len(steps) == 1 else f"{steps[0]} to {steps[-1]}"
@@ -171,7 +187,7 @@ def report(results: list[dict], references: dict) -> list[str]:
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--processes", type=int, default=8)
-    parser.add_argument("--part", choices=("stage", "noise"))
+    parser.add_argument("--part", choices=tuple(PARTS))
     parser.add_argument("--tables", action="store_true", help="only rewrite the .md")
     args = parser.parse_args()
     if args.tables:
@@ -182,6 +198,7 @@ def main():
     began = time.perf_counter()
     todo = [("stage", "MG-1", label, s) for label in VARIANTS for s in SEEDS]
     todo += [("noise", p, label, s) for p in NOISY for label in RECIPES for s in SEEDS]
+    todo += [("battery", "quadrotor-battery", label, s) for label in BATTERY for s in SEEDS]
     todo = [j for j in todo if args.part in (None, j[0])]
     for preset in {j[1] for j in todo}:
         runs.generated_flights(PRESETS[preset])
@@ -197,10 +214,14 @@ def main():
                 flush=True,
             )
             results.append(r)
-    order = {(part, label): i for part, labels in (("stage", VARIANTS), ("noise", RECIPES))
-             for i, label in enumerate(labels)}  # fmt: skip
-    results.sort(key=lambda r: (r["part"] != "stage", r["preset"], order[r["part"], r["label"]],
-                                r["seed"]))  # fmt: skip
+    results.sort(
+        key=lambda r: (
+            list(PARTS).index(r["part"]),
+            r["preset"],
+            list(PARTS[r["part"]]).index(r["label"]),
+            r["seed"],
+        )
+    )
     references = {
         f"{part} {preset}": reference(preset, part == "noise")
         for part, preset in {(r["part"], r["preset"]) for r in results}

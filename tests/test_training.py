@@ -169,6 +169,11 @@ def test_observer_error(synthetic):
     states, commands = (np.stack([getattr(f, k) for f in flights], 1) for k in ("state", "command"))
     together = observe(DYNAMICS, states, commands, residual=residual_function(known, None))
     assert np.allclose(np.stack(alone, 1), together, atol=1e-12)
+    # Without its mean over some samples: what is left is the part that changes.
+    error = np.stack([observe(DYNAMICS, f.state, f.command) for f in flights], 1)[:, :, :3]
+    left = np.sqrt(((error - error[50:100].mean(0))[50:] ** 2).sum(-1).mean())
+    tared = observer_error(DYNAMICS, flights, skip=50, tare=slice(50, 100))
+    assert tared["force"] == pytest.approx(left) and left < mo["force"]
     # Flights of different lengths are scored too, sample by sample.
     short = Flight(*(getattr(flights[1], k)[:120] for k in Flight.__dataclass_fields__))
     mixed = observer_error(DYNAMICS, [flights[0], short], skip=50)["force"]
@@ -256,6 +261,19 @@ def test_no_test_flight_reaches_training(tmp_path, monkeypatch):
         for other in tests:
             assert not np.array_equal(flight.command, other.command)
         assert not flight.wrench.any()
+
+
+def test_redrawn_flights_share_no_seed():
+    """A flight the drone cannot do is drawn again: never as another flight, or in another split."""
+    first = [f + 10_000 * data for data in range(3) for f in runs.SEEDS.values()]
+    pushed = [name == "wrench" for _ in range(3) for name in runs.SEEDS]
+    draws = [
+        runs._draw(seed + i, attempt, push)
+        for seed, push in zip(first, pushed, strict=True)
+        for i in range(100)
+        for attempt in range(runs.ATTEMPTS)
+    ]
+    assert len(draws) == len(set(draws))
 
 
 def test_splits_share_no_seed_and_no_maneuver():

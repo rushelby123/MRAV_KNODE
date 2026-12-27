@@ -5,6 +5,7 @@
     uv run python experiments/export_models.py --linear-only   # the linear models of the page
     uv run python experiments/export_models.py --fresh         # ignore the cached runs
     uv run python experiments/export_models.py --platform quadrotor   # one platform only
+    uv run python experiments/export_models.py --references    # only what the errors compare with
     uv run python experiments/export_models.py --tables        # write lab.md again from lab.json
 
 Writes results/lab.json, results/lab.md and web/models/<preset>.<model>.json, with .noisy.json for
@@ -28,13 +29,14 @@ import numpy as np  # noqa: E402
 import torch  # noqa: E402
 
 from knode import runs  # noqa: E402
-from knode.residual import HORIZONS, rollout_error  # noqa: E402
+from knode.residual import HORIZONS, observer_error, rollout_error  # noqa: E402
 from knode_drone.platforms import make_model_dynamics  # noqa: E402
 from knode_drone.setup import EXPERIMENTS, PRESETS  # noqa: E402
 from knode_drone.thesis import load_thesis_model  # noqa: E402
 
 ROOT = Path(__file__).parents[1]
 OUT = ROOT / "results"
+MODELS = ROOT / "web" / "models"
 QUADROTOR = "quadrotor-battery"
 NAMES = ("M", "G", "MG-1", "MG-2", "D", "MGD", "wrong-parameters", "unknown-load", QUADROTOR)
 SEEDS = (0, 1, 2)
@@ -46,7 +48,14 @@ LABELS = {
     "paper": "Paper network",
     "thesis": "Thesis weights",
 }
+OBSERVERS = {
+    "zero": "None, always zero",
+    "physics": "MO",
+    "zeroed": "MO, minus its mean before the push",
+} | {k: f"NeMO, {v.lower()}" for k, v in LABELS.items() if k != "physics"}
 SPLITS = (("free", "free flight"), ("wrench", "with external wrench"))
+# Gains of the observer [1/s] tried with noise, to see what the choice of 10 costs.
+NOISY_GAINS = (1.0, 2.0, 3.0, 5.0, 10.0)
 KEPT = ("model", "seed", "hash", "seconds", "commit", "metrics", "validation", "thrust_range")
 
 
@@ -86,7 +95,7 @@ def rounded(value):
 def write_web_model(name: str, exported: dict) -> None:
     model = exported | {k: rounded(exported[k]) for k in ("linear", "nets")}
     noisy = ".noisy" if model["data"]["noise"] else ""
-    path = ROOT / "web" / "models" / f"{name}.{model['model']}{noisy}.json"
+    path = MODELS / f"{name}.{model['model']}{noisy}.json"
     path.parent.mkdir(exist_ok=True)
     path.write_text(json.dumps(model, separators=(",", ":")) + "\n")
 
@@ -139,6 +148,73 @@ def strongest_push(name: str) -> float:
     """Largest force applied in the test flights with a push [N]."""
     flights = runs.generated_flights(PRESETS[name])["wrench"]
     return float(max(np.linalg.norm(f.wrench[:, :3], axis=1).max() for f in flights))
+
+
+def references(name: str) -> list[dict]:
+    """What the errors of the observers compare with, without and with noise: an answer that is
+    always zero, and the MO minus the mean that it reports before the first push."""
+    setup = PRESETS[name]
+    flights, dynamics = runs.generated_flights(setup), make_model_dynamics(setup)
+    found = []
+    for noise, gain in enumerate(runs.GAINS):
+        of = {}
+        for split, _ in SPLITS:
+            pushes = np.concatenate([f.wrench[250:] for f in flights[split]])
+            seen = runs.add_noise(flights[split], len(split)) if noise else None  # as in the runs
+            of[split] = {
+                "zero": {
+                    part: float(np.sqrt((pushes[:, where] ** 2).sum(1).mean()))
+                    for part, where in (("force", slice(0, 3)), ("torque", slice(3, 6)))
+                },
+                "zeroed": observer_error(
+                    dynamics, flights[split], None, gain, measured=seen, tare=runs.BEFORE_PUSH
+                ),
+            }
+        found.append(of)
+    return found
+
+
+def noisy_start(name: str) -> list[float] | None:
+    """Position error [m] of a model without errors that starts from the noisy state.
+
+    On the hexarotor that model is the linear fit without noise, right to a hundredth of a
+    millimetre at 2 s. On the battery no model is that good: None."""
+    setup = PRESETS[name]
+    if setup.platform != "hexarotor":
+        return None
+    flights, dynamics = runs.generated_flights(setup)["free"], make_model_dynamics(setup)
+    exact = json.loads((MODELS / f"{name}.linear.json").read_text())
+    seen = runs.add_noise(flights, len("free"))
+    return rollout_error(dynamics, flights, exact, measured=seen)["position"]
+
+
+def other_gains(name: str) -> dict:
+    """Force error with a push and noisy sensors, for the models of the page and other gains."""
+    setup = PRESETS[name]
+    flights, dynamics = runs.generated_flights(setup)["wrench"], make_model_dynamics(setup)
+    seen = runs.add_noise(flights, len("wrench"))
+    network = json.loads((MODELS / f"{name}.paper.noisy.json").read_text())
+    return {
+        who: [observer_error(dynamics, flights, m, g, measured=seen)["force"] for g in NOISY_GAINS]
+        for who, m in (("physics", None), ("paper", network))
+    }
+
+
+def each_flight(name: str) -> dict:
+    """Position error 2 s ahead on every free test flight [m], with the models of the page."""
+    setup = PRESETS[name]
+    flights, dynamics = runs.generated_flights(setup)["free"], make_model_dynamics(setup)
+    ahead = HORIZONS.index(2.0)
+    models = {k: json.loads((MODELS / f"{name}.{k}.json").read_text()) for k in KINDS}
+    maneuvers = runs.plan("free", runs.Config(), platform=setup.platform)
+    first = sum(m == "random" for m, *_ in maneuvers)
+    return {
+        "flights": [f"random {i + 1}" for i in range(first)] + [m[0] for m in runs.TEST_NAMED],
+        "position": {
+            k: [rollout_error(dynamics, [f], m)["position"][ahead] for f in flights]
+            for k, m in ({"physics": None} | models).items()
+        },
+    }
 
 
 def measured_voltage(records: list[dict]) -> dict:
@@ -209,10 +285,16 @@ def fixed_experiments(report: dict) -> list[str]:
     lines = [
         "# The fixed experiments",
         "",
-        "Generated by `experiments/export_models.py`, on test flights never used for training or",
-        "for any choice. Networks: lowest and highest of 3 seeds. The page shows seed 0. Wrong",
-        "parameters uses errors **larger than those of the paper**, chosen to make the effect",
-        "visible; `MG-1` are those of the paper. Everything is simulated.",
+        "Generated by `experiments/export_models.py`. Everything is simulated. Wrong parameters",
+        "uses errors **larger than those of the paper**, chosen to make the effect visible; `MG-1`",
+        "are those of the paper.",
+        "",
+        "The test flights were never used for training. They did play a part in one choice: the",
+        "prototype that suggested these experiments and the first stage of the training was scored",
+        "on them. The training was then chosen on validation flights (`training_recipe.md`), and",
+        "`new_flights.md` has the same errors on flights made after every choice.",
+        "",
+        "Networks: lowest and highest of 3 seeds. The page shows seed 0.",
     ]
     where = [HORIZONS.index(h) for h in (0.5, 1.0, 2.0)]
     for noise in (0, 1):
@@ -226,7 +308,11 @@ def fixed_experiments(report: dict) -> list[str]:
             f"## Use 1, predict{title}: position error in free flight [cm]",
             "",
             *(
-                ["Predictions start from the noisy state, and are compared with the true one.", ""]
+                [
+                    "Predictions start from the noisy state, and are compared with the true one. A",
+                    "model without errors misses too: that part is the noise of the start.",
+                    "",
+                ]
                 if noise
                 else []
             ),
@@ -238,6 +324,9 @@ def fixed_experiments(report: dict) -> list[str]:
                 cells = [spread([m["position"][k] for m in found], 100) for k in where]
                 first = f"**{EXPERIMENTS[name]}**" if not i else ""
                 lines.append(f"| {first} | {LABELS[kind]} | " + " | ".join(cells) + " |")
+            if noise and (exact := report["noisy_start"][name]):
+                cells = [number(100 * exact[k]) for k in where]
+                lines.append("|  | No model error | " + " | ".join(cells) + " |")
         lines += [
             "",
             f"## Use 2, estimate the wrench{title}: error of the observer",
@@ -252,17 +341,68 @@ def fixed_experiments(report: dict) -> list[str]:
             "|---|---|---|---|---|---|",
         ]
         for name in names:
-            free = rows_of(report, name, noise, "observer", "free")
-            pushed = rows_of(report, name, noise, "observer", "wrench")
+            free, pushed = (observer_rows(report, name, noise, split) for split, _ in SPLITS)
             for i, kind in enumerate(free):
                 cells = [
                     spread([m[part] for m in rows[kind]])
                     for part in ("force", "torque")
                     for rows in (free, pushed)
                 ]
-                who = "MO" if kind == "physics" else f"NeMO, {LABELS[kind].lower()}"
                 first = f"**{EXPERIMENTS[name]}**" if not i else ""
-                lines.append(f"| {first} | {who} | " + " | ".join(cells) + " |")
+                lines.append(f"| {first} | {OBSERVERS[kind]} | " + " | ".join(cells) + " |")
+        lines += gain_table(report) if noise else flight_table(report["each_flight"])
+    return lines
+
+
+def observer_rows(report: dict, name: str, noise: int, split: str) -> dict:
+    """The observers, next to the two references that need no learning."""
+    rows = rows_of(report, name, noise, "observer", split)
+    known = report["references"][name][noise][split]
+    ours = {"zero": [known["zero"]], "physics": rows["physics"], "zeroed": [known["zeroed"]]}
+    return ours | {k: v for k, v in rows.items() if k != "physics"}
+
+
+def gain_table(report: dict) -> list[str]:
+    gains = " | ".join(f"{g:g}/s" for g in NOISY_GAINS)
+    lines = [
+        "",
+        "## Use 2, with sensor noise: what another gain would give",
+        "",
+        "Force error with a push [N], models of the page. **These are the test flights**: the",
+        "table shows how much room there is, and must not choose the gain. The page uses 10/s.",
+        "",
+        f"| Experiment | Observer | {gains} |",
+        "|---" * (len(NOISY_GAINS) + 2) + "|",
+    ]
+    for name, found in report["other_gains"].items():
+        zero = number(report["references"][name][1]["wrench"]["zero"]["force"])
+        lines.append(
+            f"| **{EXPERIMENTS[name]}** | {OBSERVERS['zero']} |" + f" {zero} |" * len(NOISY_GAINS)
+        )
+        for who, errors in found.items():
+            lines.append(f"|  | {OBSERVERS[who]} | " + " | ".join(number(e) for e in errors) + " |")
+    return lines
+
+
+def flight_table(of: dict) -> list[str]:
+    names = next(iter(of.values()))["flights"]
+    lines = [
+        "",
+        "## Use 1, predict: every test flight on its own, 2 s ahead [cm]",
+        "",
+        "Seed 0, the models of the page. The errors above are root mean squares over the eight",
+        "flights, so a single one can make nearly all of an error: it does for the network on the",
+        "hexarotor. With wrong parameters, and with those of the paper, that flight is the one",
+        "that leaves the range of the training flights most. With the unknown load it stays in it.",
+        "",
+        "| Experiment | Model | " + " | ".join(names) + " |",
+        "|---" * (len(names) + 2) + "|",
+    ]
+    for name, found in of.items():
+        for i, (kind, errors) in enumerate(found["position"].items()):
+            first = f"**{EXPERIMENTS[name]}**" if not i else ""
+            cells = " | ".join(number(100 * e) for e in errors)
+            lines.append(f"| {first} | {LABELS[kind]} | {cells} |")
     return lines
 
 
@@ -352,6 +492,19 @@ def training_time(report: dict) -> list[str]:
     return lines
 
 
+def compared(processes: int) -> dict:
+    """What the errors compare with. It needs the models of the page, and trains nothing."""
+    parts = {
+        "references": references,
+        "each_flight": each_flight,
+        "other_gains": other_gains,
+        "noisy_start": noisy_start,
+    }
+    with mp.get_context("spawn").Pool(processes) as pool:
+        found = {k: pool.map_async(f, EXPERIMENTS, chunksize=1) for k, f in parts.items()}
+        return {k: dict(zip(EXPERIMENTS, v.get(), strict=True)) for k, v in found.items()}
+
+
 def write_tables(report: dict) -> None:
     parts = [part(report) for part in (fixed_experiments, hexarotor, quadrotor, training_time)]
     (OUT / "lab.md").write_text("\n\n".join("\n".join(p) for p in parts) + "\n")
@@ -377,13 +530,19 @@ def main():
     parser.add_argument("--fixed-only", action="store_true", help="the experiments of the page")
     parser.add_argument("--fresh", action="store_true", help="ignore the cached runs")
     parser.add_argument("--tables", action="store_true", help="only write lab.md from lab.json")
+    parser.add_argument(
+        "--references", action="store_true", help="only what the errors compare with"
+    )
     parser.add_argument("--processes", type=int, default=6)
     parser.add_argument("--platform", choices=("hexarotor", "quadrotor", "all"), default="all")
     args = parser.parse_args()
     torch.set_num_threads(1)
     path = OUT / "lab.json"
     report = json.loads(path.read_text()) if path.exists() else {}
-    if args.tables:
+    if args.references:
+        report |= compared(args.processes)
+        path.write_text(json.dumps(report, indent=1) + "\n")
+    if args.tables or args.references:
         return write_tables(report)
 
     began = time.perf_counter()
@@ -420,6 +579,7 @@ def main():
         },
         "strongest_push": {name: strongest_push(name) for name in EXPERIMENTS},
     }
+    report |= compared(args.processes)
     of = {
         platform: [r for r in records if platform_of(r["preset"]) == platform]
         for platform in ("hexarotor", "quadrotor")

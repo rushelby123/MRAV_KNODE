@@ -83,8 +83,8 @@ class Config:
 
 
 # Named maneuvers as (name, amplitude factor, frequency factor). Training and test use different
-# factors, so no test path is a training path. The accelerating ones are slowed down where needed
-# to stay inside the thrust limits.
+# factors, so no test path is a training path, apart from hover, which is a point. The accelerating
+# ones are made smaller or slower where needed to stay inside the thrust limits.
 TRAIN_NAMED = (("hover", 1, 1), ("circle", 1, 1), ("eight", 0.9, 1), ("aggressive", 0.7, 1))
 TEST_NAMED = (
     ("hover", 1, 1),
@@ -94,12 +94,15 @@ TEST_NAMED = (
 )
 # Largest push per axis [N, N m]. A level hexarotor resists little sideways within its limits.
 PUSH = (1.2, 1.2, 2.0, 0.2, 0.2, 0.2)
-# First seed of every split: the splits never share one.
+# First seed of every split: the splits never share one, see `_draw`.
 SEEDS = {"train": 0, "validation": 1000, "free": 2000, "wrench": 3000}
+ATTEMPTS = 20
 
 
 # The same for the quadrotor, whose yaw and roll torques are much weaker.
 QUADROTOR_PUSH = (1.0, 1.0, 1.5, 0.05, 0.05, 0.01)
+# Samples of a published flight with the observer settled and the first push still to come: 0.2-1 s.
+BEFORE_PUSH = slice(50, 250)
 # Charges at takeoff of the generated flights of a drone with a battery.
 CHARGES = (0.3, 1.0)
 
@@ -153,6 +156,15 @@ def plan(split: str, config: Config, seed: int = 0, platform: str = "hexarotor")
     return [(m, first + i, split == "wrench") for i, m in enumerate(maneuvers)]
 
 
+def _draw(seed: int, attempt: int, pushed: bool) -> int:
+    """The seed of an attempt at a flight, never one of another flight or split.
+
+    Steps of 100 keep ten attempts inside the thousand of their split. The next ten jump over all
+    the splits, except those of the pushed flights: the last split has room after it.
+    """
+    return seed + 100 * attempt + (4000 if attempt >= 10 and not pushed else 0)
+
+
 def _fly(effects: Setup, maneuver, seed: int, pushed: bool, seconds: float) -> Flight:
     """One flight that the drone can do: a draw that fails is replaced by another one.
 
@@ -162,9 +174,8 @@ def _fly(effects: Setup, maneuver, seed: int, pushed: bool, seconds: float) -> F
     """
     hexa = effects.platform == "hexarotor"
     limit = hexarotor.HexaParams().max_thrust
-    for attempt in range(20):
-        # Steps of 100 keep the seeds of one split away from those of the others.
-        draw = seed + 100 * attempt
+    for attempt in range(ATTEMPTS):
+        draw = _draw(seed, attempt, pushed)
         drone = effects
         if not hexa and effects.effect("battery"):
             charge = float(np.random.default_rng([draw, 3]).uniform(*CHARGES))
@@ -180,8 +191,8 @@ def _fly(effects: Setup, maneuver, seed: int, pushed: bool, seconds: float) -> F
             return flight
     # Shown to the reader of the page.
     raise RuntimeError(
-        "this setup cannot be flown: in 20 attempts the autopilot could not keep the real drone "
-        "in the air within the limits of its rotors. Try weaker extra dynamics."
+        f"this setup cannot be flown: in {ATTEMPTS} attempts the autopilot could not keep the "
+        "real drone in the air within the limits of its rotors. Try weaker extra dynamics."
     )
 
 

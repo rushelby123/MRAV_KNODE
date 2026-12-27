@@ -21,3 +21,9 @@
 - Page as a companion to a talk: fourteen screens with one idea each, soft renders of the hexarotor, the first-principles
   model written out term by term, diagrams of training, flight and wrench observer built in steps, and a talk mode.
 - Added `experiments/talk.py`: predicted paths, residual and push estimates shown on the page.
+- New first stage of the training, on the missing wrench of single samples with decorrelated inputs: the paper network now
+  improves on the physics in every fixed experiment (`results/training_recipe.md`).
+- Four fixed experiments, already trained, in a simulator with three tabs: predict, estimate the wrench, train your own.
+- The explanation ends on the two uses of the model: a free run, then the wrench told by MO and NeMO.
+- Independent check of the results: MO set to zero before the push and an observer that always says zero as references, the
+  error of every test flight, and the shipped models on new flights (`results/new_flights.md`).

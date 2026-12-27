@@ -270,14 +270,14 @@
   }
 
   // A push moves the real mass, and the observer reads the motion with the mass of the model. The
-  // learned model cannot correct this: it is trained on flights without pushes. The MO does not read
+  // learned part cannot correct this: it is trained on flights without pushes. The MO does not read
   // the same share: its wrong rotors change the estimate too, as soon as the autopilot answers.
   function drawMassNote() {
     const { params } = DATA[platform()], { errors = {}, effects = {} } = setup();
     const real = params.mass + (effects.payload || 0), believed = params.mass * (1 + (errors.mass || 0));
     const off = 100 * (believed / real - 1);
     $("massNote").hidden = Math.abs(off) < 1;
-    $("massNote").textContent = `A limit of NeMO: with this setup it reads ${Math.abs(off) < 9.95 ? Math.abs(off).toFixed(1) : Math.abs(off).toFixed(0)}% ${off < 0 ? "less" : "more"} force than the push has. The model believes ${believed.toFixed(2)} kg, the drone weighs ${real.toFixed(2)} kg, and no training flight had a push that could show it.`
+    $("massNote").textContent = `A limit of NeMO: with this setup it reads ${Math.abs(off) < 9.95 ? Math.abs(off).toFixed(1) : Math.abs(off).toFixed(0)}% ${off < 0 ? "less" : "more"} force than the push has. The model believes ${believed.toFixed(2)} kg, the drone weighs ${real.toFixed(2)} kg. The learned part never sees a push, so it cannot correct this. The true mass would.`
       + (effects.payload > 0 ? ` The weight of the load, ${(9.81 * effects.payload).toFixed(1)} N, is a real force: MO reports it too, NeMO has learned it as part of the drone.` : "");
   }
 
@@ -447,7 +447,7 @@
     const { physics: ofMo, learned: ofNemo } = DATA.gains.noisy, scored = trained()[kind()].metrics?.observer;
     const nemo = scored?.gain === ofNemo && scored.wrench?.model.force, push = config.experiment.push;
     let note = `The sensors are noisy, so the observers filter more: MO ${ofMo}/s and NeMO ${ofNemo}/s, chosen on validation flights (${DATA.gains.clean}/s without noise). `
-      + `At ${ofNemo}/s a sudden push is read to 95% after ${+(3 / ofNemo).toFixed(2)} s.`;
+      + `At ${ofNemo}/s the reading needs about ${+(3 / ofNemo).toFixed(2)} s to settle after a sudden push.`;
     if (nemo && push) {
       note += ` On the test flights with pushes NeMO is off by ${newtons(nemo)}, `
         + (nemo < push ? `less than an observer that always says zero (${newtons(push)}).`

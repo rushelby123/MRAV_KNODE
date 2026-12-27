@@ -60,9 +60,24 @@ Paper network, at the chosen gain, on the test flights.
 - Battery: NeMO at 3/s **beats** an observer that always says zero (0.39 N against 0.83 N; lower in 24 of 24 flights).
 - As in the paper: NeMO at 3/s **beats** an observer that always says zero (0.62 N against 1.1 N; lower in 24 of 24 flights).
 
+## Does it beat MO set to zero before the push?
+
+At the chosen gains, on the test flights: in 4 of 4 experiments. But
+one gain has to serve them all. With the gain that suits each experiment best, on the
+validation flights:
+
+- Wrong parameters: NeMO 0.62 N, MO set to zero 0.9 N.
+- Unknown load: NeMO 0.65 N, MO set to zero 1.1 N.
+- Battery: NeMO 0.37 N, MO set to zero 0.6 N.
+- As in the paper: NeMO 0.63 N, MO set to zero 0.64 N, **a tie**: the errors
+  of that model are small, and the noise hides them.
+
 ## What a lower gain costs
 
-| Gain [1/s] | Time constant [s] | 95% of a sudden push read after [s] |
+After a sudden push the reading needs time to settle. That of NeMO settles at the push
+times believed over real mass.
+
+| Gain [1/s] | Time constant [s] | 95% of the final reading after [s] |
 |---|---|---|
 | 1 | 1 | 3 |
 | 3 | 0.33 | 1 |

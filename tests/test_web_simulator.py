@@ -174,6 +174,51 @@ def test_a_wrong_mass_scales_the_push_that_nemo_reads():
         assert mo > 1.03
 
 
+@needs_node
+def test_the_noisy_sensors_of_the_page_are_those_of_python():
+    """Same size of the errors on every value of the state, and nothing on average."""
+    code = """
+      const Lab = require('./web/lab.js'), draw = Lab.normal(5);
+      const {noise, state} = JSON.parse(require('fs').readFileSync(0));
+      const seen = Array.from({length: 20000}, () => Lab.sensed(state, noise, draw));
+      console.log(JSON.stringify(seen));
+    """
+    state = np.array([1.0, 2, 3, 0.1, 0.2, 0.3, 0.8, 0.0, 0.6, 0.0, 0.1, 0.2, 0.3])
+    page = np.array(node(code, {"noise": DATA["noise"], "state": state.tolist()}))
+    zeros = np.zeros(len(page))
+    flight = runs.Flight(zeros, np.tile(state, (len(page), 1)), *[zeros] * 5)
+    (python,) = runs.add_noise([flight], 0)
+    assert page.std(0) == pytest.approx(python.state.std(0), rel=0.03)
+    assert np.abs(page.mean(0) - state) == pytest.approx(0, abs=0.03 * runs.NOISE.max())
+
+
+@needs_node
+@pytest.mark.parametrize("name", EXPERIMENTS)
+def test_the_noise_reaches_the_observers(name):
+    """Nobody pushes, so what NeMO reads is its error. With the noisy sensors of the page it is that
+    of the test flights flown in Python, and without them it nearly vanishes."""
+    code = """
+      const Lab = require('./web/lab.js');
+      const {d, setup, noisy, clean, gain, noise} = JSON.parse(require('fs').readFileSync(0));
+      const error = (model, noise) => {
+        const run = Lab.createRun({params: d.params, gains: d.gains, altitude: d.altitude, setup,
+                                   axes: d.maneuvers.circle, test: 'wrench', gain, noise,
+                                   models: {learned: model}});
+        while (run.t < 20) run.step();
+        return run.errors().learned.force;
+      };
+      console.log(JSON.stringify([error(noisy, {...noise, seed: 1}), error(clean, null)]));
+    """
+    setup, model = PRESETS[name], models(name, 1)["paper"]
+    case = {"d": DATA[setup.platform], "setup": setup.to_dict(), "noise": DATA["noise"]}
+    case |= {"noisy": model, "clean": models(name, 0)["paper"], "gain": DATA["gains"]["noisy"]}
+    noisy, clean = node(code, case)
+    stored = model["metrics"]["observer"]
+    assert stored["gain"] == DATA["gains"]["noisy"]["learned"]
+    assert noisy == pytest.approx(stored["free"]["model"]["force"], rel=0.15)
+    assert clean < 0.4 * noisy
+
+
 FREE_RUN = """
   const Lab = require('./web/lab.js'), {rig, setup, models, maneuvers} = JSON.parse(require('fs').readFileSync(0));
   console.log(JSON.stringify(maneuvers.map((name) => {

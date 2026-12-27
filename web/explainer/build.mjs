@@ -81,15 +81,19 @@ const noisy = (observer) => study.test[talk.setup].find((r) => r.observer === ob
 const [reference] = lab.references[talk.setup], each = lab.each_flight[talk.setup].position.paper;
 const ahead = network.horizons.indexOf(2), after = (m) => m.free.model.position[ahead];
 const push = (m, split) => two(m.observer[split].model.force);
-// Paper (arXiv 2504.08156), Table II, MG-1, column "All": the sum of the RMS errors of the four
-// scenarios, for MO and for NeMO with alpha = 50.
+// Paper (arXiv 2504.08156), Table II, MG-1: RMS errors of MO and of NeMO with alpha = 50 in the four
+// scenarios, and column "All", their sum.
+const PAPER_MO = [8.5706, 26.0997, 96.9379, 303.3894], PAPER_NEMO = [0.4901, 1.4707, 19.3289, 47.8743];
 const PAPER_MO_ERROR = 434.9977, PAPER_NEMO_ERROR = 69.1641;
+const lower = PAPER_MO.map((mo, i) => 100 * (1 - PAPER_NEMO[i] / mo));
 // Screen 8: the axis of the plot ends where Charts.timeChart puts it, the axis of the strip is fixed.
 const residualPeak = Math.max(...[...talk.residual.true, ...talk.residual.learned].map(Math.abs), 0.1);
 const tenth = 10 ** Math.floor(Math.log10(residualPeak));
 const plotLimit = Number((Math.ceil((residualPeak * 1.1) / tenth) * tenth).toPrecision(2)), stripLimit = 0.001;
 const values = {
   paper_lower: Math.round(100 * (1 - PAPER_NEMO_ERROR / PAPER_MO_ERROR)).toString(),
+  paper_least: Math.round(Math.min(...lower)).toString(),
+  paper_most: Math.round(Math.max(...lower)).toString(),
   paper_mo: PAPER_MO_ERROR.toFixed(1),
   paper_nemo: PAPER_NEMO_ERROR.toFixed(1),
   plot_limit: String(plotLimit),
@@ -137,6 +141,8 @@ const values = {
   mo_noisy: two(noisy("MO")),
   nemo_noisy: two(noisy("NeMO, paper network")),
   zero_noisy: two(noisy("Always zero")),
+  tie_nemo: two(Math.min(...study.validation["MG-1"].NeMO)),
+  tie_zeroed: two(Math.min(...study.validation["MG-1"]["MO, minus its mean before the push"])),
   time_constant: two(1 / study.gains.NeMO),
   settling: two(3 / study.gains.NeMO),
 };

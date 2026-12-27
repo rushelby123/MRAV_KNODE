@@ -90,6 +90,18 @@ async function choices() {
   });
   problems.push(...count.wrong);
   console.log(`choices: ${count.count} combinations, all with a trained model`);
+  // The switch changes what the observers see: nobody pushes, so all that NeMO reads is error.
+  const read = await page.evaluate(() => {
+    const $ = (id) => document.getElementById(id);
+    $("tab-wrench").click();
+    return [false, true].map((on) => {
+      if ($("noisy").checked !== on) $("noisy").click();
+      while (demo.flight.t < 4) demo.flight.step();
+      return demo.flight.errors().learned.force;
+    });
+  });
+  check(read[1] > 3 * read[0], `noisy sensors: NeMO is off by ${read[1]} N, without noise by ${read[0]}`);
+  await page.evaluate(() => { document.getElementById("noisy").click(); document.getElementById("tab-predict").click(); });
   // Arrow keys move between the tabs.
   await page.focus("#tab-predict");
   for (const wanted of ["tab-wrench", "tab-train", "tab-predict"]) {
@@ -144,8 +156,8 @@ async function training() {
   await page.waitForFunction(() => document.getElementById("result").hidden);
   await page.click("#train");
   await page.click("#stop");
-  await page.waitForFunction(() => !demo.trainer.job);
-  check(await page.locator("#train").isEnabled(), "training: Train is not available after a stop");
+  // The button returns once the page has read the runs again, a moment after the job ends.
+  check(await page.waitForSelector("#train:enabled", { timeout: 10000 }).catch(() => null), "training: Train is not available after a stop");
   console.log(`training: ${await page.locator("#othersTitle").textContent()}`);
   await page.close();
 }

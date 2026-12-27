@@ -68,16 +68,32 @@ def test_the_markdown_follows_from_the_json(data):
     assert study.OUT.with_suffix(".md").read_text() == study.report(data)
 
 
+def test_the_totals_follow_from_the_single_flights(data):
+    for rows in data["test"].values():
+        zero = np.array(rows[0]["per_flight"])
+        for row in rows:
+            each = np.array(row["per_flight"])
+            assert each.size == row["flights"] == 24
+            assert row["force"] == pytest.approx(np.sqrt((each**2).mean()), rel=1e-4)
+            assert row["sets"] == pytest.approx(np.sqrt((each**2).mean(1)), rel=1e-4)
+            assert row["below_zero"] == (each < zero).sum()
+
+
 def test_a_flight_flown_again_gives_the_stored_errors(data):
     name, seed = "wrong-parameters", study.TEST_SEEDS[0]
     assert data["test_flights"][name][0][0] == 0  # the first of its set: same noise when alone
     setup = study.PRESETS[name]
     drone = runs.identity(study.Setup(setup.platform, effects=setup.effects))
     flight = study.fly((drone, *runs.plan("wrench", study.TEST, seed)[0], study.TEST.seconds))
-    zero, *_, before = data["test"][name]
-    assert before["observer"] == study.NETWORK and before["before"]
+    zero, *rows = data["test"][name]
     push = np.sqrt((flight.wrench[study.SKIP :, :3] ** 2).sum(1).mean())
     assert zero["per_flight"][0][0] == pytest.approx(push, rel=1e-4)
     noisy = runs.add_noise([flight], seed)
-    found = study.error((name, study.NETWORK, before["gain"], [flight], noisy))
-    assert before["per_flight"][0][0] == pytest.approx(found["force"], rel=1e-3)
+    # Every observer, at the gain chosen for it and at the one used before.
+    assert {(r["observer"], r["gain"]) for r in rows} >= {
+        (study.NETWORK, data["gains"][study.NEMO]),
+        (study.MO, data["gains"][study.MO]),
+    }
+    for row in rows:
+        found = study.error((name, row["observer"], row["gain"], [flight], noisy))
+        assert row["per_flight"][0][0] == pytest.approx(found["force"], rel=1e-3), row["observer"]

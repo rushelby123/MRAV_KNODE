@@ -2,7 +2,9 @@
 //   PLAYWRIGHT=/path/to/playwright-core node check.mjs
 // no line of the explanation thicker than 1.5 px, no console error, nothing wider than the window,
 // the whole talk forward and back with the keys of a remote, its two paths, the detours from the
-// overview, and the two films step by step. Exit code 1 if something fails.
+// overview, the two films step by step, Escape with open notes, held keys, the scrolling of long
+// notes, and who has the keys in the simulator after a click or after Tab. Exit code 1 if something
+// fails.
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || "playwright-core");
@@ -15,7 +17,7 @@ const problems = [];
 // The keys that talk.js acts on: each must be in its list of shortcuts.
 const talkjs = readFileSync(new URL("talk.js", import.meta.url), "utf8");
 const listed = (name) => JSON.parse(`[${new RegExp(`${name} = \\[([^\\]]*)\\]`).exec(talkjs)[1]}]`);
-const KEYS = [...listed("FORWARD"), ...listed("BACK"), "Escape",
+const KEYS = [...listed("FORWARD"), ...listed("BACK"), "Escape", "ArrowUp", "ArrowDown",
   ...[.../const shortcut = \{(.*?)\}\[key\]/.exec(talkjs)[1].matchAll(/(?:^\s*|, )"?([a-z?])"?:/g)].map((m) => m[1])];
 const SHORT = ["problem", "reality", "knode", "training", "predict", "wrench", "closing"];
 const present = async (page, which) => {
@@ -176,6 +178,180 @@ async function paths(page, fail) {
   await press("Escape");
   expect(!(await state()).talk && !(await page.evaluate(() => document.querySelector("dialog[open]"))), "Escape does not leave", await state());
 }
+// A talk on the full path at 1280x720, for the checks of the keys.
+async function talk(run) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const expect = (right, what, found) => right || problems.push(`${run.name}: ${what}: ${JSON.stringify(found)}`);
+  page.on("pageerror", (e) => problems.push(`${run.name}: ${e.message}`));
+  await page.addInitScript(() => { Element.prototype.requestFullscreen = undefined; });
+  await page.goto(url);
+  await present(page, "full");
+  // Added after the listener of the talk: it sees what that one has prevented.
+  await page.evaluate(() => addEventListener("keydown", (e) => { window.prevented = e.defaultPrevented; }, true));
+  const press = (key) => page.keyboard.press(key);
+  const state = () => page.evaluate(() => {
+    const now = document.querySelector(".now"), notes = now?.querySelector(".notes");
+    return {
+      id: now?.id, later: now?.querySelectorAll(".later, .gone").length, talk: document.body.classList.contains("talk"),
+      notes: !!notes?.open, top: notes?.scrollTop, rest: notes ? notes.scrollHeight - notes.clientHeight - notes.scrollTop : 0,
+    };
+  });
+  const same = (a, b) => a.id === b.id && a.later === b.later;
+  const order = await page.evaluate(() => [...document.querySelectorAll(".screen, #simulator")].map((s) => s.id));
+  const jump = async (id) => {
+    for (const key of ["o", ...String(order.indexOf(id) + 1), "Enter"]) await press(key);
+  };
+  await run({ page, expect, press, state, same, jump }).catch((e) => problems.push(`${run.name}: ${e.message.split("\n")[0]}`));
+  await page.close();
+}
+
+async function heldKeys({ page, expect, press, state, same, jump }) {
+  // A held key moves once, and its default is prevented.
+  for (const [key, undo] of [["ArrowRight", "ArrowLeft"], ["PageDown", "PageUp"], [" ", "ArrowLeft"], ["ArrowLeft", "ArrowRight"], ["PageUp", "PageDown"]]) {
+    // Each from the same screen, whatever the one before did.
+    await jump("problem");
+    await jump("reality");
+    const from = await state();
+    await press(key);
+    const once = await state();
+    await press(undo);
+    for (let i = 0; i < 20; i++) await page.keyboard.down(key);
+    const prevented = await page.evaluate(() => window.prevented);
+    await page.keyboard.up(key);
+    const held = await state();
+    expect(!same(once, from) && same(held, once) && prevented, `"${key}" held`, [from, once, held, prevented]);
+    await press(undo);
+  }
+}
+
+// The notes of screen 14 are taller than the window: the arrows up and down reach their end. Escape
+// closes them before it leaves the talk.
+async function openNotes({ page, expect, press, state, same, jump }) {
+  let now;
+  await jump("wrench");
+  const screen = await state();
+  for (const key of ["ArrowDown", "ArrowUp"]) {
+    await press(key);
+    expect(same(await state(), screen) && !(await page.evaluate(() => window.prevented)), `${key} with the notes closed`, await state());
+  }
+  await press("n");
+  now = await state();
+  expect(now.notes && now.rest > 100, "the notes of screen 14 are not taller than the window", now);
+  await press("ArrowDown");
+  const line = (await state()).top;
+  expect(line > 50 && line < 110, "one press is not about three lines", line);
+  for (let i = 0; i < 60; i++) await page.keyboard.down("ArrowDown");
+  await page.keyboard.up("ArrowDown");
+  now = await state();
+  expect(now.rest < 1 && now.notes && same(now, screen), "the last line of the notes", now);
+  for (let i = 0; i < 40; i++) await press("ArrowUp");
+  expect((await state()).top === 0, "back to the first line", await state());
+
+  // Escape closes the notes, then leaves. So does the end of a full screen that keeps Escape. Held,
+  // it only closes them, and a held N opens them once.
+  await press("Escape");
+  for (const key of ["n", "Escape"]) {
+    for (let i = 0; i < 19; i++) await page.keyboard.down(key);
+    await page.keyboard.up(key);
+    now = await state();
+    expect(now.talk && now.notes === (key === "n"), `${key} held, on the notes`, now);
+  }
+  await press("n");
+  await press("Escape");
+  now = await state();
+  expect(now.talk && !now.notes && same(now, screen), "Escape with the notes open", now);
+  await press("Escape");
+  expect(!(await state()).talk, "a second Escape", await state());
+  if (!(await state()).talk) await present(page, "full");
+  await jump("wrench");
+  await press("n");
+  await page.waitForTimeout(600);
+  await page.evaluate(() => document.dispatchEvent(new Event("fullscreenchange", { bubbles: true })));
+  now = await state();
+  expect(now.talk && !now.notes, "the end of the full screen with the notes open", now);
+}
+
+// In the simulator the keys are those of the talk again after the mouse, and those of the control
+// after Tab.
+async function simulatorKeys({ page, expect, press, state, jump }) {
+  let now;
+  await jump("simulator");
+  const values = () => page.evaluate(() => JSON.stringify([
+    [...document.querySelectorAll("#simulator input:checked")].map((i) => i.id || `${i.name}=${i.value}`),
+    document.getElementById("model").value, document.getElementById("charge").value,
+    document.querySelector("#simulator [role=tab][aria-selected=true]").id,
+  ]));
+  const talks = async (what) => {
+    const before = await values();
+    for (const [key, id] of [["ArrowRight", "closing"], ["ArrowLeft", "simulator"], [" ", "closing"], ["PageUp", "simulator"]]) {
+      await press(key);
+      now = await state();
+      expect(now.id === id, `"${key}" after ${what}`, now.id);
+    }
+    expect(await values() === before, `the keys changed the control after ${what}`, [before, await values()]);
+    if ((await state()).id !== "simulator") await jump("simulator");
+  };
+  const card = 'label:has(input[name=experiment][value$="battery"])';
+  await page.click(card);
+  await talks("a click on a card");
+  await page.click("#tab-wrench");
+  await talks("a click on a tab");
+  await page.click("#tab-predict");
+  await page.click("#maneuver label:nth-child(2)");
+  await talks("a click on a radio");
+  await page.click("#noisy, #side >> visible=true");
+  await talks("a click on a checkbox");
+  await page.click("#restart");
+  await talks("a click on a button");
+  const opened = () => page.evaluate(() => document.getElementById("model").matches(":open"));
+  await page.click("#model");
+  expect(await opened(), "a click does not open the select", null);
+  // The list itself cannot be clicked from here: the option is set, a second click closes the list.
+  await page.selectOption("#model", { index: 1 });
+  await page.click("#model");
+  expect(!(await opened()), "the select stays open", null);
+  await talks("a choice in the select");
+  const box = await page.locator("#charge").boundingBox();
+  await page.mouse.move(box.x + box.width * 0.8, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height / 2, { steps: 4 });
+  await page.mouse.up();
+  await talks("a drag on the slider");
+  await page.click(card);
+  await press("o");
+  await press("Escape");
+  await talks("a click and the overview");
+
+  // A control reached with Tab keeps its keys, also after the overview.
+  const tabTo = async (query) => {
+    await page.evaluate(() => document.activeElement.blur());
+    for (let i = 0; i < 60; i++) {
+      await press("Tab");
+      if (await page.evaluate((q) => document.activeElement.matches(q), query)) return true;
+    }
+    return false;
+  };
+  for (const [query, key] of [["input[name=experiment]", "ArrowRight"], ["#tab-predict", "ArrowRight"], ["input[name=maneuver]", "ArrowRight"], ["#model", "ArrowDown"], ["#charge", "ArrowLeft"]]) {
+    // Clicked first: Tab must undo what the mouse did.
+    await page.click("#tab-predict");
+    await page.click(card);
+    if (!(await tabTo(query))) { expect(false, "Tab does not reach", query); continue; }
+    await press("o");
+    if (query === "#model") expect(!(await page.evaluate(() => !!document.querySelector("dialog[open]"))), "O in a select reached with Tab", query);
+    else await press("Escape");
+    const before = await values();
+    await press(key);
+    expect((await state()).id === "simulator" && await values() !== before, `${key} on ${query}, reached with Tab`, [(await state()).id, before, await values()]);
+  }
+
+  // A field where one types keeps its keys, however it was reached.
+  await page.click("#tab-train");
+  const field = page.locator("#errors input[type=number]").first();
+  await field.click();
+  for (const key of ["ArrowRight", " ", "ArrowLeft"]) await press(key);
+  expect((await state()).id === "simulator" && await field.evaluate((n) => n === document.activeElement), "a number field after a click", await state());
+}
+
 const settled = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 30)))));
 const thick = () => [...document.querySelectorAll(".explain svg *")].filter((n) => {
   const s = getComputedStyle(n);
@@ -219,7 +395,7 @@ await Promise.all([[1920, 1080], [1280, 720], [390, 844]].map(async ([width, hei
 }));
 
 // How long a detour takes, one page at a time so that nothing competes with it: from O to each
-// backup screen, built, and from B to the talk.
+// backup screen, built, and from B to the talk. A busy computer makes these times longer.
 for (const [width, height] of [[1280, 720], [1920, 1080]]) {
   const page = await browser.newPage({ viewport: { width, height } });
   await page.addInitScript(() => { Element.prototype.requestFullscreen = undefined; });
@@ -242,6 +418,9 @@ for (const [width, height] of [[1280, 720], [1920, 1080]]) {
   for (const [k, v] of Object.entries(slowest)) if (v > 2000) problems.push(`${width}x${height}: ${k} takes ${v} ms`);
   await page.close();
 }
+
+// From here on nothing is timed, so everything runs together.
+const keys = Promise.all([heldKeys, openNotes, simulatorKeys].map((run) => talk(run)));
 
 // The two films of the talk: what each step shows, and that nothing is told before its step.
 await Promise.all(["no-preference", "reduce"].map(async (reducedMotion) => {
@@ -293,5 +472,6 @@ await Promise.all(["no-preference", "reduce"].map(async (reducedMotion) => {
   }
   await page.close();
 })()));
+await keys;
 await browser.close();
 if (problems.length) { console.error([...new Set(problems)].join("\n")); process.exitCode = 1; } else console.log("no problem found");

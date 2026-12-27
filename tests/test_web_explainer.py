@@ -135,15 +135,22 @@ def test_the_closing_screen():
     text = " ".join(re.sub(r"<[^>]+>", " ", closing).split())
     for line in (
         "What I take from it",
+        "My part: all of the code, and most of the writing of the paper. Equal first author with "
+        "Ayham Alharbat.",
         "Result. Learning the model error removes most of the false push.",
         "Limit. Everything here is simulated, and sensor noise is still the weak point.",
         "Next. Real flight data, and a gain chosen for real sensors.",
         "Paper arXiv 2504.08156",
         "Code github.com/rushelby123/MRAV_KNODE",
-        "Gabriele Ruscelli",
+        "Gabriele Ruscelli, github.com/rushelby123",
     ):
         assert line in text
-    assert visible_words(closing) <= 60
+    assert '<a href="https://github.com/rushelby123">github.com/rushelby123</a>' in closing
+    # The words the author dictated need this much.
+    assert visible_words(closing) <= 73
+    # No e-mail address, no phone number, no field left to fill in.
+    assert not re.search(r"@|mailto:|tel:|\+\d|\d[\d ()-]{6,}\d", closing)
+    assert not re.search(r'<(\w+)\b[^>]*>\s*</\1>|(href|src)=""|TODO|\.\.\.|\[\s*\]|_{3}', closing)
     assert "data-step" not in closing and "<figure" not in closing
 
 

@@ -66,9 +66,13 @@ html { scroll-behavior: smooth; scroll-padding-top: 64px; }
 .screen .tag button { margin-left: 10px; }
 .screen .notes { text-align: left; max-width: 46rem; margin: 28px auto 0; }
 .notes .eqbox .katex-display > .katex { font-size: 1.05em; }
+.notes code { padding: 0; font-size: .9em; }
 .notes table { border-collapse: collapse; font-size: .95rem; font-variant-numeric: tabular-nums; margin: 10px 0; }
 .notes td, .notes th { padding: 3px 8px; text-align: right; border-bottom: 1px solid var(--line); }
 .notes th:first-child { text-align: left; font-weight: 400; color: var(--ink-2); white-space: nowrap; }
+/* The models are drawn as ghosts, faint pictures that almost vanish on the dark page: there their
+   opacity is raised. What is opaque, such as the real drone, stays as it is. */
+:root[data-theme="dark"] :is(#fig-reality, #fig-knode, #fig-predict) :is(img, canvas) { filter: url(#ghost-lift); }
 /* A chosen term stays, the others fade, in the equation and in the drawing. */
 .terms [data-term] { transition: opacity .15s; }
 .terms .katex-html [data-term] { cursor: pointer; pointer-events: auto; border-radius: 3px; }
@@ -110,13 +114,22 @@ html { scroll-behavior: smooth; scroll-padding-top: 64px; }
 /* The hidden text for screen readers must not leak a line on the drawing. */
 .katex .katex-mathml { clip-path: inset(50%); }
 /* The closing screen, on the wall during the questions. */
-.takeaways { max-width: 29em; margin: 36px auto; padding-left: 1.4em; text-align: left; font-size: 1.3em; line-height: 1.45; }
+.takeaways, .mine { max-width: 29em; padding-left: 1.4em; text-align: left; font-size: 1.3em; line-height: 1.45; }
+.takeaways { margin: 36px auto; }
+.explain .mine { margin: 30px auto 0; padding-bottom: .9em; border-bottom: 1px solid var(--line); }
 .takeaways li + li { margin-top: 1em; }
 .where { display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--ink-2); overflow-wrap: anywhere; }
 .where a { color: var(--ink); }
 .talk .screen#closing { gap: 7vh; }
 .talk .screen#closing h2 { font-size: 2.3em; }
-.talk .takeaways { font-size: 1.5em; }
+.talk .takeaways, .talk .mine { font-size: 1.5em; }
+/* One width, so that both begin at the same left edge; room for the longest result on one line. */
+.talk .screen#closing > :is(.mine, .takeaways) { width: 100%; max-width: 38em; }
+/* The closing screen keeps to the height of a phone. */
+@media (max-width: 600px) {
+  .explain .screen#closing { padding-top: 24px; }
+  .explain .mine { font-size: 1em; padding-left: 1.82em; margin-top: 16px; }
+}
 /* Talk mode: the current screen fills the window, and everything in it scales with the window. */
 .later { opacity: 0 !important; visibility: hidden; }
 .gone { display: none !important; }

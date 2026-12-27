@@ -198,6 +198,27 @@ def verdicts(data: dict) -> list[str]:
     return lines
 
 
+def rivals(data: dict) -> list[str]:
+    """NeMO against MO set to zero before the push, a rival that needs no learned model."""
+    scores = [
+        {r["observer"]: r["force"] for r in of if not r["before"]} for of in data["test"].values()
+    ]
+    ahead = sum(of[NETWORK] < of[TARED] for of in scores)
+    lines = [
+        f"At the chosen gains, on the test flights: in {ahead} of {len(scores)} experiments. But",
+        "one gain has to serve them all. With the gain that suits each experiment best, on the",
+        "validation flights:",
+        "",
+    ]
+    for name, of in data["validation"].items():
+        nemo, tared = min(of[NEMO]), min(of[TARED])
+        line = f"- {EXPERIMENTS[name]}: NeMO {number(nemo)} N, MO set to zero {number(tared)} N"
+        if abs(nemo / tared - 1) < 0.05:
+            line += ", **a tie**: the errors\n  of that model are small, and the noise hides them"
+        lines.append(line + ".")
+    return lines
+
+
 def report(data: dict) -> str:
     """results/noise_gain.md, from the data of the json alone."""
     candidates, gains = data["candidates"], data["gains"]
@@ -255,9 +276,16 @@ def report(data: dict) -> str:
         "",
         *verdicts(data),
         "",
+        "## Does it beat MO set to zero before the push?",
+        "",
+        *rivals(data),
+        "",
         "## What a lower gain costs",
         "",
-        "| Gain [1/s] | Time constant [s] | 95% of a sudden push read after [s] |",
+        "After a sudden push the reading needs time to settle. That of NeMO settles at the push",
+        "times believed over real mass.",
+        "",
+        "| Gain [1/s] | Time constant [s] | 95% of the final reading after [s] |",
         "|---|---|---|",
     ]
     for gain in sorted({*gains.values(), data["before"], data["noiseless"]}):

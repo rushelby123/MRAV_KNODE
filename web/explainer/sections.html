@@ -1,3 +1,4 @@
+<svg width="0" height="0" style="position: absolute" aria-hidden="true"><filter id="ghost-lift" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncA type="linear" slope="3"/></feComponentTransfer></filter></svg>
 <section id="problem" class="screen" data-short>
   <h1>External-wrench estimation with a learned model</h1>
   <p class="one">A wrong model feels forces that do not exist.</p>
@@ -140,6 +141,7 @@
   <p class="tag">$@xbar$: from the flight. $@xhat$: predicted.</p>
   <details class="notes"><summary>Notes</summary>
     <p>Flight data come from the real drone, predictions come from the model, and their difference teaches the network. Select a block or a wire of the diagram for its meaning.</p>
+    <p><b>The diagram is the training of the paper</b>: predict some steps ahead, compare, correct. Here it comes second. Most of the work is a regression without the integrator, 20,000 steps on single samples: from velocity and thrusts to the force and torque that the physics misses. Then the loop of the diagram refines the network over 25 and 50 samples, 0.1 and 0.2 s of flight, for 230 steps, and a change stays only if it predicts the validation flights better. On the battery that improves the predictions a little. On the network of this talk it changes nothing: there a single sample already shows what is missing.</p>
     <sources of="predict loss"></sources>
   </details>
 </section>
@@ -172,31 +174,33 @@
 </section>
 
 <section id="wrench" class="screen wide coloured" data-short>
-  <h2>The wrench</h2>
+  <h2>Wrench</h2>
   <p class="one">The classical observer (MO) mistakes model errors for pushes. NeMO does not.</p>
   <div class="verdict">
     <div class="moments"><figure class="drawing" id="fig-wrench"></figure></div>
     <div class="scores" data-step="3">
       <p class="mo"><span>MO</span> <b>{{mo_push}} N</b></p>
-      <p class="nemo"><span>NeMO</span> <b>{{nemo_push}} N</b> <small>network or linear</small></p>
-      <p class="tag">RMSE, simulated</p>
+      <p class="nemo"><span>NeMO</span> <b>{{nemo_push}} N</b> <small>network ≈ linear</small></p>
+      <p class="tag">RMSE, other simulated flights</p>
       <p class="published">In the paper: total error <b>{{paper_lower}}% lower</b> (Table II, MG-1)</p>
     </div>
     <figure class="drawing chart low"><div class="plot" id="plot-push"></div></figure>
   </div>
   <details class="notes"><summary>Notes</summary>
     <p>The drone hovers. For 2.5 s nobody pushes, and MO reports a force of 3.8 N that does not exist. The wrong mass alone would make it 4.1 N, and the wrong tilt of the rotors takes 0.4 N away. Then somebody pushes with 4 N along x. NeMO follows, MO adds its false force to the push.</p>
-    <p>The two large numbers are root mean square errors of the force on {{flights}} test flights with pushes, never used for training: {{mo_push}} N for MO, {{nemo_push}} N for NeMO with the network, {{linear_push}} N with a linear fit. On {{flights}} flights where nobody pushes they are {{mo_quiet}}, {{nemo_quiet}} and {{linear_quiet}} N. The strongest push of those flights is {{strongest}} N, less than the error of MO. The gain is 100/s, the first second is left out, and there is no sensor noise.</p>
+    <p><b>The two large numbers</b> are not of the flight drawn here. They are root mean square errors of the force on {{flights}} test flights with pushes, never used for training: {{mo_push}} N for MO, {{nemo_push}} N for NeMO with the network, {{linear_push}} N with a linear fit. On {{flights}} flights where nobody pushes they are {{mo_quiet}}, {{nemo_quiet}} and {{linear_quiet}} N. The strongest push of those flights is {{strongest}} N, less than the error of MO. The push drawn here is 4 N, so NeMO is further from it, by 0.6 N. The gain is 100/s, the first second is left out, and there is no sensor noise.</p>
     <p><b>Could MO be set to zero before the push?</b> It helps: without the mean of what it reports before the first push, its error falls to {{mo_zeroed}} N. The rest changes during the flight, and it is still {{zeroed_ratio}} times that of NeMO.</p>
-    <p><b>And with noisy sensors?</b> Gains chosen on validation flights: MO {{gain_mo}}/s, NeMO {{gain_nemo}}/s. On new test flights with pushes MO is off by {{mo_noisy}} N, NeMO by {{nemo_noisy}} N, always saying zero by {{zero_noisy}} N. The price is speed: NeMO's time constant is {{time_constant}} s, and it reads 95% of a sudden push after {{settling}} s. With clean sensors NeMO is off by {{nemo_push}} N, so noise is still the weak point.</p>
-    <p><b>A limit.</b> NeMO reads 85% of the push, because the model believes 85% of the mass. A push moves the real mass, and no training flight had a push that could show it. That is most of the {{nemo_push}} N. With this strong and steady push the network also adds 0.4 N upwards that a linear fit does not: the thrusts leave the range of its training flights.</p>
-    <p><b>The published result</b> is on the flights and settings of the paper, which differ from the ones on this screen: the numbers cannot be compared. Table II gives RMS errors without a unit, and does not say how force and torque are combined. Uncertainty MG-1, MO against NeMO (α = 50): hovering 8.6 and 0.49, free flight 26 and 1.5, hovering with a push 97 and 19, free flight with a push 303 and 48. The sums of the four scenarios are {{paper_mo}} and {{paper_nemo}}.</p>
+    <p><b>And with noisy sensors?</b> Gains chosen on validation flights: MO {{gain_mo}}/s, NeMO {{gain_nemo}}/s. On new test flights with pushes MO is off by {{mo_noisy}} N, NeMO by {{nemo_noisy}} N, always saying zero by {{zero_noisy}} N. The price is speed: NeMO's time constant is {{time_constant}} s, so after a sudden push its reading needs {{settling}} s to settle, to within 5%. With clean sensors NeMO is off by {{nemo_push}} N, so noise is still the weak point. And with the small errors of the paper, MG-1, nobody wins: on the validation flights, each at its best gain, NeMO is off by {{tie_nemo}} N and MO set to zero before the push by {{tie_zeroed}} N. The simulator has {{flights}} test flights of its own, so its numbers differ a little.</p>
+    <p><b>A limit.</b> NeMO reads 85% of the push, because the model believes 85% of the mass, and a push moves the real mass. That is most of the {{nemo_push}} N. The learned part cannot correct it: it is added to the model, and it never sees a push. The true mass would, and a scale gives it. Here even the training flights contain it, because the thrusts are known in newtons. With this strong and steady push the network also adds 0.4 N upwards that a linear fit does not: the thrusts leave the range of its training flights.</p>
+    <p><b>The published result</b> is on the flights and settings of the paper, which differ from the ones on this screen: the numbers cannot be compared. Table II gives RMS errors without a unit. Uncertainty MG-1, MO against NeMO (α = 50): hovering 8.6 and 0.49, free flight 26 and 1.5, hovering with a push 97 and 19, free flight with a push 303 and 48. The sums of the four scenarios are {{paper_mo}} and {{paper_nemo}}.</p>
+    <p><b>Why has it no unit?</b> The script of the thesis, <code>paper/KNODE/table.py</code>, makes such a table like this. For every flight: the norm of the six error components, newtons and newton metres together, then the root mean square over time. Then it adds up the flights, ten according to its comments, without averaging them. If the published table was made this way, {{paper_mo}} is not a typical error in newtons. The ratio keeps its meaning, because both observers are scored alike: {{paper_lower}}% lower in total, {{paper_least}}% to {{paper_most}}% in the single scenarios. The flights of that table are not in the repository, so it cannot be computed again here.</p>
   </details>
 </section>
 
 <!-- The last screen of the talk: web/build.py puts it after the simulator. -->
 <section id="closing" class="screen" data-short>
   <h2>What I take from it</h2>
+  <p class="mine"><b>My part:</b> all of the code, and most of the writing of the paper. Equal first author with Ayham Alharbat.</p>
   <ol class="takeaways">
     <li><b>Result.</b> Learning the model error removes most of the false push.</li>
     <li><b>Limit.</b> Everything here is simulated, and sensor noise is still the weak point.</li>
@@ -205,6 +209,6 @@
   <p class="where">
     <span><a href="https://arxiv.org/abs/2504.08156">Paper</a> arXiv 2504.08156</span>
     <span><a href="https://github.com/rushelby123/MRAV_KNODE">Code</a> github.com/rushelby123/MRAV_KNODE</span>
-    <span>Gabriele Ruscelli</span>
+    <span>Gabriele Ruscelli, <a href="https://github.com/rushelby123">github.com/rushelby123</a></span>
   </p>
 </section>

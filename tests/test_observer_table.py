@@ -39,3 +39,24 @@ def test_the_linear_residual_is_the_best_in_free_flight():
     for method in ("rk4", "euler"):
         free = {n: row["tests 1-3"][0] for n, row in stored[method].items()}
         assert min(free, key=free.get) == "linear" and free["linear"] < 0.02 * free["mo"]
+
+
+def test_the_script_of_the_thesis_adds_up_flights():
+    """paper/KNODE/table.py: norm of the six error components, N and N m together, root mean square
+    over the samples, sum over the flights. That gives the row "First Principle" saved in paper/,
+    not the one published in Table II, whose flights are others."""
+    flights = table.flights_of("tests 0-3") + table.flights_of("tests 4-10")
+    # The script divides every flight by the samples of the first: harmless, they are all as long.
+    assert {len(f.state) for f in flights} == {2499}
+    mo, _ = table.cases()["mo"]
+    each = []
+    for f in flights[:10]:
+        errors = table.observe(mo, f.state, f.command) - f.wrench
+        each.append(float((errors**2).sum(1).mean() ** 0.5))
+    # Its ranges: flight 0 hovers, 1 and 2 are the next two columns, 3 and 4 the last one.
+    columns = [each[0], each[1], each[2], each[3] + each[4], sum(each[:5])]
+    saved = (ROOT / "paper/tables/RMSE_ERROR_TABLE.md").read_text().splitlines()
+    row = next(line for line in saved if line.startswith("| First Principle"))
+    assert columns == pytest.approx([float(c) for c in row.split("|")[2:-1]], rel=0.03)
+    # The ten flights of its comments: far from the 435.0 of the paper.
+    assert sum(each) == pytest.approx(7.5, abs=0.1)

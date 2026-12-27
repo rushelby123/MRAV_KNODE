@@ -12,6 +12,7 @@ const Talk = (() => {
     ["← →", "ArrowLeft ArrowRight", "Previous or next step"],
     ["Space", " ", "Next step forward"],
     ["Page Up, Page Down", "PageUp PageDown", "Step back or forward"],
+    ["↑ ↓", "ArrowUp ArrowDown", "Scroll the open notes"],
     ["O", "o", "Overview of all screens"],
     ["B", "b", "Back to the talk"],
     ["N", "n", "Open or close notes"],
@@ -19,12 +20,14 @@ const Talk = (() => {
     ["?", "?", "Show these shortcuts"],
     ["Escape", "Escape", "Close, or leave talk"],
   ];
-  // Fields where a letter is text, not a shortcut.
-  const FIELD = "textarea, select, [contenteditable], input:not([type=radio], [type=checkbox], [type=range], [type=button])";
+  // Fields where one types text: they keep their keys.
+  const FIELD = "textarea, [contenteditable], input:not([type=radio], [type=checkbox], [type=range], [type=button])";
   let screens = [], at = 0, step = 1, on = false, bar, count, home;
   // The screens of the chosen path, by index, and where the last detour from the overview began.
   let path = [], mark = null, escaped = -1e9;
   let choose, overview, help, cells = [], typed = "", shownNumber, picked = 0;
+  // The element whose focus a pointer gave or touched: its keys are the talk's, not its own.
+  let pointing = false, pointed = null;
   const visited = new Set();
   // What a screen does besides showing its elements: {screen id: {extra, at(step, forward, built),
   // rest()}}. `extra`: steps after `built`, those of its elements. `at` runs at every step, `forward`
@@ -137,6 +140,9 @@ const Talk = (() => {
     const box = screens[at].querySelector(".notes");
     if (box) box.open = !box.open;
   }
+  const openNotes = () => screens[at].querySelector(".notes[open]");
+  // About three lines.
+  const scrollNotes = (box, by) => box.scrollBy({ top: by * 3 * parseFloat(getComputedStyle(box).lineHeight), behavior: "instant" });
   const element = (tag, props = {}, ...children) => {
     const n = Object.assign(document.createElement(tag), props);
     n.append(...children);
@@ -212,7 +218,7 @@ const Talk = (() => {
   function overlayKey(box, key, e) {
     const use = () => { e.preventDefault(); e.stopPropagation(); };
     if (key === "Escape") { use(); escaped = performance.now(); return box.close(); }
-    if (key === (box === overview ? "o" : "?")) { use(); return box.close(); }
+    if (key === (box === overview ? "o" : "?")) { use(); return e.repeat || box.close(); }
     if (box !== overview) {
       if (FORWARD.includes(key) || BACK.includes(key)) { if (!(key === " " && e.target.closest("button"))) use(); }
       return;
@@ -244,15 +250,22 @@ const Talk = (() => {
     const open = document.querySelector("dialog[open]");
     if (open) return open === overview || open === help ? overlayKey(open, key, e) : undefined;
     const shortcut = { o: openOverview, b: resume, n: notes, d: () => $("theme").click(), "?": openHelp }[key];
-    if (shortcut && e.target.matches?.(FIELD)) return;
-    // In the lab the controls keep their own keys, apart from those of a remote and the shortcuts.
+    const text = e.target.matches?.(FIELD), own = e.target !== pointed;
+    // A letter in a select chooses an option.
+    if (shortcut && (text || (own && e.target.matches?.("select")))) return;
+    // In the lab a control reached by keyboard keeps its own keys, apart from those of a remote and the shortcuts.
     const control = screens[at].id === "simulator" && e.target.closest?.("input, select, button, summary, [tabindex]");
-    if (control && !shortcut && !e.key.startsWith("Page") && e.key !== "Escape") return;
-    const act = FORWARD.includes(key) ? forward : BACK.includes(key) ? back : key === "Escape" ? leave : shortcut;
+    if (control && (text || own) && !shortcut && !e.key.startsWith("Page") && e.key !== "Escape") return;
+    const opened = openNotes(), by = { ArrowUp: -1, ArrowDown: 1 }[key];
+    const moves = FORWARD.includes(key) ? forward : BACK.includes(key) ? back : null;
+    const escape = opened ? () => { escaped = performance.now(); opened.open = false; } : leave;
+    const scroll = opened && by && (() => scrollNotes(opened, by));
+    const act = moves || (key === "Escape" ? escape : scroll || shortcut);
     if (!act) return;
     e.preventDefault();
     e.stopPropagation();
-    act();
+    // A held key acts once: an arrow would run through the whole talk. Only the notes keep scrolling.
+    if (!e.repeat || act === scroll) act();
   }
   function start(own) {
     acts = own;
@@ -277,11 +290,19 @@ const Talk = (() => {
     makeHelp();
     $("present").onclick = () => choose.showModal();
     addEventListener("keydown", onKey, true);
+    addEventListener("keydown", (e) => { pointing = false; if (e.key === "Tab") pointed = null; }, true);
+    addEventListener("pointerdown", () => { pointing = true; pointed = document.activeElement; }, true);
+    // A dialog gives the focus back to what had it: that element stays as it was.
+    addEventListener("focusin", (e) => {
+      if (e.target.closest("dialog")) return;
+      if (pointing || e.target !== pointed) pointed = pointing ? e.target : null;
+    }, true);
     addEventListener("fullscreenchange", () => {
       if (document.fullscreenElement || !on) return;
       // Where the browser keeps Escape for itself, it first closes the overlay and the talk stays.
-      const open = document.querySelector("#overview[open], #shortcuts[open]");
-      if (open) open.close();
+      const box = document.querySelector("#overview[open], #shortcuts[open]"), opened = openNotes();
+      if (box) box.close();
+      else if (opened) opened.open = false;
       else if (performance.now() - escaped > 500) leave();
     });
     document.addEventListener("diagramdrawn", reveal, true);

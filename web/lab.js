@@ -145,6 +145,14 @@ const Lab = (() => {
     return () => Math.sqrt(-2 * Math.log(1 - uniform())) * Math.cos(2 * Math.PI * uniform());
   }
 
+  // What noisy sensors say of a state: independent errors on every value, the attitude normalised.
+  function sensed(x, noise, draw) {
+    const seen = x.map((v, i) => v + noise.state[i] * draw());
+    const size = Math.hypot(seen[6], seen[7], seen[8], seen[9]);
+    for (let i = 6; i < 10; i++) seen[i] /= size;
+    return seen;
+  }
+
   const SKIP = 1; // s at the start of a flight that the error of the observers leaves out
 
   // One test on one platform. `step()` advances one sample (4 ms).
@@ -199,14 +207,6 @@ const Lab = (() => {
       ghosts.push(g);
     }
     const draw = noise && normal(noise.seed || 0);
-    // What the sensors say: the true state, or the state with independent errors on every value.
-    function sensed(x) {
-      if (!noise) return x;
-      const seen = x.map((v, i) => v + noise.state[i] * draw());
-      const size = Math.hypot(seen[6], seen[7], seen[8], seen[9]);
-      for (let i = 6; i < 10; i++) seen[i] /= size;
-      return seen;
-    }
     const samples = Math.max(1, Math.round(horizon / dt));
     const kept = test === "free" ? Infinity : 60; // points of a trail
     const run = {
@@ -235,7 +235,7 @@ const Lab = (() => {
         measured = real.voltage;
         if (watch.length) {
           if (noise) measured += noise.voltage * draw();
-          const seen = sensed(x);
+          const seen = noise ? sensed(x, noise, draw) : x;
           for (const w of watch) run.estimates[w.key] = w.observer.update(seen, w.mind.input);
           if (t >= SKIP - 1e-9) {
             run.scored += 1;
@@ -362,6 +362,6 @@ const Lab = (() => {
     return [...parts, ...tilt];
   }
 
-  return { number, canonical, clean, setupKey, modelKey, noiseOf, shipped, presetName, PLATFORMS, RIGS, facts, PUSHES, createRun, preview, verdict, compare, length, windowCount };
+  return { number, canonical, clean, setupKey, modelKey, noiseOf, shipped, presetName, PLATFORMS, RIGS, facts, PUSHES, createRun, preview, verdict, compare, length, windowCount, normal, sensed };
 })();
 if (typeof module !== "undefined") module.exports = Lab;

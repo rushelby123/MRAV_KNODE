@@ -88,3 +88,16 @@ Plan: `KNODE_LAB_PLAN.md`. Contracts: `docs/interfaces.md`. Branch: `feature/kno
 | 5. Diagrams 11 to 13, in steps | done |
 | 6. Talk mode | done |
 | 7. Final check | done: no sign error in the diagrams, data recomputed independently, seven texts corrected |
+
+## Two uses of the model
+
+| Step | State |
+| --- | --- |
+| 1. New training stage, one change at a time | done, `NOTES.md` "Training: which changes matter" |
+| 2. Check of the comparison, no test data in training | in progress |
+| 3. Long training of the fixed experiments, observers | done, `results/lab.md` |
+| 4. Three tabs, experiment cards, read-only parameters | done |
+| 5. Screens 12 to 14: free run, observer, wrench | done |
+| Stop: the author looks at screens 12 and 14 | waiting |
+| 6. GIF and MP4: free run, then the wrench | |
+| 7. README and final check | |

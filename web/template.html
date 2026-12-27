@@ -104,7 +104,7 @@ th:first-child, td:first-child { text-align: left; }
 input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--ink); }
 .battery input[type=range] { width: 100%; accent-color: var(--ink); }
 .battery output, #gauge, #clock { font-variant-numeric: tabular-nums; }
-.plot { position: relative; height: 270px; margin-top: 6px; }
+.plot { position: relative; height: 270px; margin-top: 6px; font-size: 14px; }
 .curves .plot { height: 190px; margin-top: 0; }
 .curves select { width: auto; padding: 2px 6px; }
 figure { margin: 0; min-width: 0; }
@@ -115,6 +115,7 @@ figure { margin: 0; min-width: 0; }
 .ink-learned { color: var(--learned); }
 details p { margin-top: 6px; }
 .plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.plot svg * { vector-effect: non-scaling-stroke; }
 .plot text { font-size: 14px; fill: var(--ink-2); }
 .plot text.ink { fill: var(--ink); }
 .plot .grid { stroke: var(--line); }
@@ -161,7 +162,9 @@ summary { cursor: pointer; }
     <a href="#problem">Problem</a>
     <a href="#frames">Model</a>
     <a href="#reality">Network</a>
-    <a href="#data">System</a>
+    <a href="#data">Training</a>
+    <a href="#predict">Predict</a>
+    <a href="#observer">Wrench</a>
     <a href="#simulator">Simulator</a>
   </div>
   <button type="button" id="keyopen">Symbols</button>
@@ -434,6 +437,7 @@ const TALK = /*__TALK_DATA__*/null;
 </script>
 <script>
 /*__DRAWING__*/
+/*__FLIGHTS__*/
 /*__EXPLAINER__*/
 /*__TALK__*/
 Explainer.start(DATA.hexarotor.params);

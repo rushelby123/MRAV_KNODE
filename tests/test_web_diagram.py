@@ -16,7 +16,6 @@ SYMBOLS = json.loads((EXPLAINER / "content.json").read_text())["symbols"]
 SECTIONS = {
     "data",
     "training",
-    "flight",
     "observer",
     "physics-model",
     "reality",

@@ -47,6 +47,20 @@ html { scroll-behavior: smooth; scroll-padding-top: 64px; }
 .screen .plot { position: relative; height: 300px; text-align: left; }
 .screen .low .plot { height: 210px; }
 .screen.wide .diagram-host { max-width: none; text-align: left; }
+/* Screen 14: the drone beside the two errors, the curves under both. */
+.verdict { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 10px 48px; align-items: center; max-width: 1060px; margin: 0 auto; }
+.verdict .chart { grid-column: 1 / -1; width: 100%; max-width: none; margin: 0; }
+.scores { text-align: left; font-variant-numeric: tabular-nums; }
+.scores p, .explain .scores p + p { margin: 0; }
+.scores b { font-size: 2.7em; line-height: 1.15; font-weight: 600; white-space: nowrap; }
+.scores p.mo, .scores p.nemo { display: grid; grid-template-columns: 3.4em 1fr; align-items: baseline; }
+.scores .mo { color: var(--physics); }
+.scores .nemo { color: var(--learned); }
+.scores small { grid-column: 2; font-size: .9em; }
+.explain .scores .tag { margin-top: 8px; padding-left: 3.8em; }
+.explain .scores .published { margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: .85em; }
+.screen .bridge { font-size: 1.1em; margin: 18px auto 0; }
+.screen .tag button { margin-left: 10px; }
 .screen .notes { text-align: left; max-width: 46rem; margin: 28px auto 0; }
 .notes .eqbox .katex-display > .katex { font-size: 1.05em; }
 .notes table { border-collapse: collapse; font-size: .95rem; font-variant-numeric: tabular-nums; margin: 10px 0; }
@@ -78,7 +92,7 @@ html { scroll-behavior: smooth; scroll-padding-top: 64px; }
 #key header { position: sticky; top: 0; background: var(--surface); display: flex; gap: 8px; padding: 14px; border-bottom: 1px solid var(--line); }
 #key input { flex: 1; min-width: 0; }
 #key article { display: grid; grid-template-columns: 74px 1fr; gap: 4px 10px; padding: 11px 14px; border-bottom: 1px solid var(--line); }
-.choice { max-width: 340px; font-size: 1rem; }
+.choice { max-width: 340px; }
 @media (max-width: 600px) {
   .eq { margin: 18px 0; }
     .eqbox .katex-display > .katex { font-size: 1.12em; }
@@ -90,6 +104,7 @@ html { scroll-behavior: smooth; scroll-padding-top: 64px; }
 .katex .katex-mathml { clip-path: inset(50%); }
 /* Talk mode: the current screen fills the window, and everything in it scales with the window. */
 .later { opacity: 0 !important; visibility: hidden; }
+.gone { display: none !important; }
 #talkbar { position: fixed; right: 12px; bottom: 8px; z-index: 60; display: flex; align-items: center; gap: 4px; color: var(--ink-2); font-size: 15px; background: var(--page); border-radius: 6px; }
 @media (hover: hover) { #talkbar { opacity: .6; } }
 #talkbar[hidden] { display: none; }
@@ -101,11 +116,18 @@ html { scroll-behavior: smooth; scroll-padding-top: 64px; }
 .talk .screen.now { display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 1.2vh; width: 100vw; height: 100dvh; padding: 2.5vh 4vw 5vh; overflow: auto; }
 .talk .screen > * { margin-top: 0; margin-bottom: 0; flex: none; max-width: 100%; }
 .talk .screen h1, .talk .screen h2 { font-size: 1.75em; }
+.talk .screen .choice { max-width: none; }
+.talk .screen .choice span { font-size: max(14px, .8em); padding: 5px 12px; }
 .talk .screen .drawing { flex: 1 1 0; min-height: 200px; width: 100%; max-width: none; container-type: size; display: grid; place-items: center; }
 .talk .screen .drawing > .drawingbox { width: min(100cqw, 150cqh) !important; }
-.talk .screen .chart > .plot { width: min(100cqw, 230cqh); height: 100cqh; }
+.talk .screen .chart > .plot { width: min(100cqw, 230cqh); height: 100cqh; font-size: max(14px, .8em); }
 .talk .screen .low { flex: .5 1 0; min-height: 130px; }
 .talk .diagram-host > div { width: 100cqw; height: 100cqh; }
+.talk .verdict { flex: 1 1 0; min-height: 0; width: 100%; max-width: none; grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
+.talk .moments { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.talk .verdict .drawing > .drawingbox { width: min(100cqw, 176cqh) !important; }
+.talk .verdict .chart { height: 100%; min-height: 0; }
+.talk .verdict .chart > .plot { width: 100cqw; }
 .talk .eq { margin: 0; }
 .talk .notes { display: none; }
 .talk .notes[open] { display: block; position: fixed; z-index: 55; inset: 0 0 0 auto; width: min(620px, 94vw); overflow: auto; background: var(--surface); border-left: 1px solid var(--line); padding: 24px 28px 60px; margin: 0; font-size: 17px; }
@@ -124,4 +146,6 @@ html { scroll-behavior: smooth; scroll-padding-top: 64px; }
   .talk .screen .drawing > .drawingbox { width: 100% !important; }
   .talk .diagram-host > div { width: 100%; height: auto; }
   .talk .screen .chart > .plot { width: 100%; height: 260px; }
+  .verdict, .talk .verdict { display: block; flex: none; }
+  .verdict .scores { margin: 14px auto 18px; max-width: 340px; }
 }

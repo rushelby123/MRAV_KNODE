@@ -204,7 +204,7 @@ shows its own). `cameraZoom`, `cameraSway`, `cameraLookBelow`, and `cameraAzimut
 (from the drone to the camera), adjust the camera.
 
 ```js
-scene.frame(points, margin);      // stand still where all the points are in view; null follows the drone again
+scene.frame(points, margin, nearest); // stand still where all the points are in view, at least `nearest` metres away; null follows the drone again
 scene.setGapLabels(true);         // write the distance on the line from each ghost to the real drone
 scene.project([x, y, z]);         // CSS pixels {x, y, scale} of a world point, as last rendered
 scene.setGhostsWithWrench(bool);  // in overlay view ghosts are hidden while a wrench is drawn, unless this is on

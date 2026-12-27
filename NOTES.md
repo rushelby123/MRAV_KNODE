@@ -164,6 +164,11 @@ prototype, all eight here. The strongest push is 2.4 N as a vector; the 1.9 N of
 - **The network improves on the physics at 2 s in all four experiments**, by a factor of 50 or more.
 - **On the hexarotor the linear fit is better still**, below 0.01 cm everywhere: what is missing is linear in the state and
   in the thrusts. The network is there because the paper uses it.
+- **The errors of the network come from a few places.** `experiments/talk.py` cuts the free test flights with wrong
+  parameters into 64 stretches of 1 s. The median gap of the network is 0.007 mm. It stays under 0.4 mm in the 48 stretches
+  whose speeds and thrusts remain in the range of the training flights, and reaches 2.3 cm in the 16 that leave it: these few
+  make the root mean square of the table. The linear fit does not suffer from this here, because what is missing is linear
+  outside the range too. Screen 14 shows the same limit: under a steady push of 4 N the network also reports 0.4 N upwards.
 - **Battery**, NeMO measured here for the first time: MO is off by 2.4 N (2.2 with a push), NeMO by 0.05 N with the network
   and 0.17 with the linear fit. Predicting 2 s ahead the network is off by 19 to 20 cm, the linear fit by 87.
 - **Sensor noise**, gain 10/s. With wrong parameters and a push MO is off by 4.0 N and NeMO by 1.3, as in the prototype. On

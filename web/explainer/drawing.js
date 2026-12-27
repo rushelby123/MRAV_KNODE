@@ -179,6 +179,7 @@ const Drawing = (() => {
   // ---------- figures ----------
   const WIDTH = 600, HEIGHT = 400; // viewBox units, the same for all figures
   const POSE = { R: attitude(0.07, -0.09) };
+  const ACROSS = { azimuth: -90 * DEG, elevation: 20 * DEG, distance: 5, target: [-0.72, 0.4, 2.37], pixels: 262, centre: [300, 186] };
   // What each still shows: the camera (also of the annotations), the attitude, the tilt of the
   // rotors, and for the close-up the only rotor kept.
   const FIGURES = {
@@ -191,8 +192,8 @@ const Drawing = (() => {
     problem: { view: { pixels: 250, centre: [238, 138] }, R: LEVEL, width: 400, height: 330 },
     // Screens 7 and 9: seen from the side (azimuth -90 deg), where the gaps of TALK.paths show
     // best; `paths` names the drones at the ends.
-    paths: { view: { azimuth: -90 * DEG, elevation: 25 * DEG, distance: 5, target: [-1.17, 0, 0.12], pixels: 325, centre: [300, 204] }, paths: ["real", "physics"] },
-    "paths-knode": { view: { azimuth: -90 * DEG, elevation: 25 * DEG, distance: 5, target: [-1.17, 0, 0.12], pixels: 325, centre: [300, 204] }, paths: ["real", "physics", "knode"] },
+    paths: { view: ACROSS, paths: ["real", "physics"] },
+    "paths-knode": { view: ACROSS, paths: ["real", "physics", "knode"] },
   };
 
   const THIN = 1, MAIN = 1.5; // screen px: no line is ever thicker
@@ -396,7 +397,9 @@ const Drawing = (() => {
         const tip = at(add(r.hub, r.axis, e.gamma[i] * PER_NEWTON.thrust));
         thrust.arrow(at(r.hub), tip, { color: PHYSICS });
         thrust.dot(at(r.hub), PHYSICS, 1.8);
-        thrust.text(tip, `@gamma{\\gamma_${i + 1}}`, (options.tilted ? ["nw", "n", "n", "n", "n", "w"] : ["ne", "n", "n", "n", "n", "nw"])[i], { gap: 3, color: PHYSICS });
+        // Tilted, the sixth arrow ends on an arm: its name stands beside the tail.
+        const beside = options.tilted && i === 5 ? [tip[0] - 9, tip[1] + 30] : tip;
+        thrust.text(beside, `@gamma{\\gamma_${i + 1}}`, (options.tilted ? ["nw", "n", "n", "n", "n", "sw"] : ["ne", "n", "n", "n", "n", "nw"])[i], { gap: 3, color: PHYSICS });
       });
 
       const force = fig.term("actuation");
@@ -513,11 +516,12 @@ const Drawing = (() => {
   // Screens 7 and 9: the same start and the same thrusts, the real drone and the models. The paths
   // and the end attitudes are TALK.paths, at true scale; the drones of the stills stand at the ends.
   const COLORS = { real: INK, physics: PHYSICS, knode: "var(--learned)" };
+  const distance = (typeof Lab !== "undefined" ? Lab : require("../lab.js")).length; // one way to write lengths, on the whole page
   function paths(host, math, stills, TALK, { knode = false } = {}) {
     const data = TALK.paths;
     const names = knode ? ["real", "physics", "knode"] : ["real", "physics"];
     const fig = figure(host, math, stills, knode
-      ? "Paths of the real drone, of the physics model and of the KNODE model from the same start with the same thrusts. The KNODE model ends closer to the real drone."
+      ? "Paths of the real drone, of the physics model and of the KNODE model from the same start with the same thrusts. The KNODE model ends on the real drone, the physics model far above."
       : "Paths of the real drone and of the physics model from the same start with the same thrusts. They move apart.");
     const name = knode ? "paths-knode" : "paths";
     fig.clear(name);
@@ -536,43 +540,36 @@ const Drawing = (() => {
           t.line(ring, { color: COLORS[key], opacity: 0.45 });
         }
       }
-      t.line(flat, { color: COLORS[key], width: MAIN });
+      // The path of the KNODE model runs on the real one: dashed, both can be seen.
+      t.line(flat, { color: COLORS[key], width: MAIN, dash: key === "knode" ? "9 8" : undefined });
       t.dot(ends[key], COLORS[key], 3.2);
     }
 
-    const gap = fig.term("gap");
-    const cm = (key) => `${Math.round(100 * data.gap[key])} cm`;
     const RESIDUAL = "var(--residual)";
-    for (const key of names.slice(1)) gap.line([ends.real, ends[key]], { color: RESIDUAL });
-    // The labels stand outside the drones, each with a thin leader to what it names.
+    const gap = fig.term("gap");
+    gap.line([ends.real, ends.physics], { color: RESIDUAL });
+    const middle = along(ends.real, ends.physics, 0.5);
+    gap.text([middle[0] - 8, middle[1]], "@phi", "w", { gap: 4, color: RESIDUAL });
+    gap.word([middle[0] + 8, middle[1]], distance(data.gap.physics), "e", { gap: 4, color: RESIDUAL });
+    // The other names stand outside the drones, each with a thin leader to what it names.
     const leader = (t, from, to, color) => t.line([from, to], { color, dash: "2 4", opacity: 0.8 });
-    const middle = along(ends.real, ends.physics, 0.6);
-    leader(gap, middle, [middle[0] - 4, 46], RESIDUAL);
-    gap.text([middle[0] - 10, 40], "@phi", "nw", { gap: 0, color: RESIDUAL });
-    gap.word([middle[0] - 1, 40], cm("physics"), "ne", { gap: 0, color: RESIDUAL });
-    if (knode) {
-      const near = along(ends.real, ends.knode, 0.6);
-      leader(gap, near, [425, 356], RESIDUAL);
-      gap.word([425, 360], cm("knode"), "s", { gap: 0, color: RESIDUAL });
-    }
-
     const real = fig.term("real");
-    leader(real, ends.real, [70, 356], INK);
-    real.word([66, 360], "real", "s", { gap: 0 });
+    leader(real, ends.real, [230, 356], INK);
+    real.word([226, 360], "real", "s", { gap: 0 });
     const physics = fig.term("physics");
-    leader(physics, ends.physics, [530, 44], PHYSICS);
-    physics.word([530, 34], "physics", "n", { gap: 0, color: PHYSICS });
+    leader(physics, ends.physics, [540, 34], PHYSICS);
+    physics.word([544, 30], "physics", "n", { gap: 0, color: PHYSICS });
     if (knode) {
       const learned = fig.term("knode");
-      leader(learned, ends.knode, [540, 318], COLORS.knode);
-      learned.word([540, 322], "KNODE", "s", { gap: 0, color: COLORS.knode });
+      leader(learned, ends.knode, [350, 356], COLORS.knode);
+      learned.word([350, 360], "KNODE", "s", { gap: 0, color: COLORS.knode });
+      gap.word([400, 360], distance(data.gap.knode), "se", { gap: 0, color: RESIDUAL });
     }
     const start = project(data.real[0]);
     const origin = fig.term("");
     fig.svg.append(origin.g);
     node("circle", { cx: start[0], cy: start[1], r: 5, fill: "var(--page, #fff)", ...stroke(INK, MAIN) }, origin.g);
-    leader(origin, [start[0], start[1] + 6], [285, 356], INK);
-    origin.word([285, 360], "start", "s", { gap: 0 });
+    origin.word([start[0], start[1] + 8], "start", "s", { gap: 2 });
     return { box: fig.box, ends, start };
   }
 
@@ -675,7 +672,7 @@ const Drawing = (() => {
   }
 
   return {
-    VIEW, PARAMS, SIZE, SPIN, FIGURES, WIDTH, HEIGHT, view, rotors, attitude, fromQuaternion, matrix, example, state, arc, rotorModel,
+    VIEW, PARAMS, SIZE, SPIN, FIGURES, WIDTH, HEIGHT, view, rotors, attitude, fromQuaternion, matrix, example, state, arc, rotorModel, figure,
     frames, rotor, allocation: allocationFigure, freebody, problem, paths, data,
   };
 })();

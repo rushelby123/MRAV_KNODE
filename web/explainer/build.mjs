@@ -9,6 +9,7 @@
 // the origin and the assumptions of some equations.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import katex from "katex";
@@ -64,11 +65,18 @@ function sources(ids) {
   return `<ul>${items.join("")}</ul>`;
 }
 
-// Numbers come from results/observer.json and results/talk.json, never typed in the text.
+// Numbers come from the results, never typed in the text. Lengths are written like the simulator does.
+const { length } = createRequire(import.meta.url)("../lab.js");
 const talk = JSON.parse(read("../../results/talk.json"));
-const cm = (metres) => (100 * metres).toFixed(0);
-const rms = (parts) => Number(Math.hypot(...parts).toPrecision(2)).toString();
+const two = (v) => (v < 0.001 ? "less than 0.001" : Number(v.toPrecision(2)).toString());
+const rms = (parts) => (Math.hypot(...parts) < 0.001 ? "less than 0.001" : two(Math.hypot(...parts)));
 const observer = JSON.parse(read("../../results/observer.json")).rk4;
+// The experiment of the page, without noise. The page shows the first seed.
+const lab = JSON.parse(read("../../results/lab.json"));
+const trained = (model) => lab.runs.filter((r) => r.preset === talk.setup && r.model === model && !r.noise).sort((a, b) => a.seed - b.seed).map((r) => r.metrics);
+const [network] = trained("paper"), [linear] = trained("linear");
+const ahead = network.horizons.indexOf(2), after = (m) => m.free.model.position[ahead];
+const push = (m, split) => two(m.observer[split].model.force);
 const values = {
   mo_free: observer.mo["tests 1-3"][0].toFixed(2),
   nemo_free: observer.thesis["tests 1-3"][0].toFixed(3),
@@ -77,19 +85,32 @@ const values = {
   path_flight: String(talk.paths.flight),
   path_start: String(talk.paths.start),
   windows: String(talk.paths.windows),
-  gap_physics: cm(talk.paths.gap.physics),
-  gap_knode: cm(talk.paths.gap.knode),
-  median_physics: cm(talk.paths.median_gap.physics),
-  median_true: cm(talk.paths.median_gap.true_parameters),
-  median_knode: cm(talk.paths.median_gap.knode),
+  gap_physics: length(talk.paths.gap.physics),
+  gap_knode: length(talk.paths.gap.knode),
+  median_physics: length(talk.paths.median_gap.physics),
+  median_knode: length(talk.paths.median_gap.knode),
+  largest_knode: length(talk.paths.largest_gap.knode),
+  windows_inside: String(talk.paths.inside.windows),
+  largest_inside: length(talk.paths.inside.largest_gap),
   residual_flight: String(talk.residual.flight),
   missing_linear: rms(talk.residual.missing.slice(0, 3)),
   left_linear: rms(talk.residual.left.slice(0, 3)),
   missing_angular: rms(talk.residual.missing.slice(3)),
   left_angular: rms(talk.residual.left.slice(3)),
-  push_flight: String(talk.push.flight),
-  mo_push: talk.push.error.mo.toFixed(2),
-  nemo_push: talk.push.error.nemo.toFixed(2),
+  flights: "eight",
+  run: String(network.horizons[ahead]),
+  run_physics: length(network.free.physics.position[ahead]),
+  run_network: length(after(network)),
+  run_linear: length(after(linear)),
+  run_best: length(Math.min(...trained("paper").map(after))),
+  run_worst: length(Math.max(...trained("paper").map(after))),
+  mo_push: two(network.observer.wrench.physics.force),
+  nemo_push: push(network, "wrench"),
+  linear_push: push(linear, "wrench"),
+  mo_quiet: two(network.observer.free.physics.force),
+  nemo_quiet: push(network, "free"),
+  linear_quiet: push(linear, "free"),
+  strongest: two(lab.strongest_push[talk.setup]),
 };
 
 const html = read("sections.html")
@@ -121,7 +142,7 @@ const css = read("node_modules/katex/dist/katex.min.css").replace(/@font-face\{[
 });
 
 mkdirSync(join(here, "dist"), { recursive: true });
-const inputs = ["content.json", "sections.html", "diagram.json", "../../results/observer.json", "../../results/talk.json"].filter((f) => existsSync(join(here, f)));
+const inputs = ["content.json", "sections.html", "diagram.json", "../../results/observer.json", "../../results/talk.json", "../../results/lab.json"].filter((f) => existsSync(join(here, f)));
 const stamp = createHash("sha256").update(inputs.map(read).join("\0")).digest("hex").slice(0, 16);
 writeFileSync(join(here, "dist/explainer.html"), html);
 writeFileSync(join(here, "dist/math.json"), JSON.stringify({ stamp, ...math }));

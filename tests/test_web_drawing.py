@@ -41,7 +41,7 @@ class Node {
   get firstChild() { return this.children[0]; }
 }
 global.document = { createElement: (t) => new Node(t), createElementNS: (_, t) => new Node(t) };
-const Drawing = require(process.argv[1]);
+const Lab = require(process.argv[1] + "/../../lab.js"), Drawing = require(process.argv[1]);
 const math = { labels: new Proxy({}, { get: (_, k) => String(k) }) };
 const stills = new Proxy({}, { get: (_, k) => String(k) });
 const all = (n) => [n, ...n.children.flatMap(all)];
@@ -85,6 +85,7 @@ console.log(JSON.stringify({
   ends: views,
   attitude: Drawing.fromQuaternion(talk.paths.end_attitude.physics),
   other: read((h) => Drawing.paths(h, math, stills, other, { knode: true })).words,
+  lengths: Object.fromEntries(Object.entries(talk.paths.gap).map(([k, m]) => [k, Lab.length(m)])),
   arc: Drawing.arc([0, 0, 0], [0, 0, 1], 1, 0, Math.PI / 2, 2),
   figures: {
     frames: read((h) => Drawing.frames(h, math, stills)),
@@ -223,8 +224,8 @@ def test_gap_labels_come_from_the_data(drawn):
     for key in ("physics", "knode"):
         gap = np.linalg.norm(np.subtract(paths[key][-1], paths["real"][-1]))
         assert paths["gap"][key] == pytest.approx(gap, abs=1e-3)
-        assert f"{round(100 * paths['gap'][key])} cm" in drawn["figures"]["paths-knode"]["words"]
-    assert {"123 cm", "6 cm"} <= set(drawn["other"])
+        assert drawn["lengths"][key] in drawn["figures"]["paths-knode"]["words"]
+    assert {"1.23 m", "5.6 cm"} <= set(drawn["other"])
 
 
 @needs_node

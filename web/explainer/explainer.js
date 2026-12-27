@@ -20,18 +20,22 @@ const Explainer = (() => {
     const series = [{ field: "real", color: "--residual", name: "missing" }, { field: "learned", color: "--learned", name: "learned", dash: true }];
     Charts.timeChart($("plot-residual"), { points, series, unit: "m/s²", window: 8, now: 8, floor: 0.1, label: "Missing acceleration along x, and what the network learned" });
   }
-  let learnedPart = "mo";
-  function pushPlot() {
-    const { dt } = TALK.push, points = TALK.push.true.map((v, i) => ({ t: 1 + i * dt, real: v, seen: TALK.push[learnedPart][i] }));
-    const series = [{ field: "real", color: "--real", name: "true push" }, { field: "seen", color: learnedPart === "mo" ? "--physics" : "--learned", name: learnedPart === "mo" ? "MO" : "NeMO", dash: true }];
-    Charts.timeChart($("plot-push"), { points, series, unit: "N", window: 9, now: 10, floor: 1, label: "True vertical push and the estimate of the wrench observer" });
-  }
   function plots() {
     // Drawn again whenever the box changes size, so that lines and text keep their thickness.
-    const watch = new ResizeObserver((entries) => entries.forEach((e) => (e.target.id === "plot-push" ? pushPlot : residualPlot)()));
-    watch.observe($("plot-residual"));
-    watch.observe($("plot-push"));
-    $("diagram-observer").addEventListener("diagramswitch", (e) => { learnedPart = e.detail; pushPlot(); });
+    new ResizeObserver(residualPlot).observe($("plot-residual"));
+  }
+
+  // Options side by side, as radio buttons. set(i) shows the option without choosing it.
+  function choice(label, name, options, pick) {
+    const box = html("div", { className: "seg choice" });
+    box.setAttribute("role", "radiogroup");
+    box.setAttribute("aria-label", label);
+    const inputs = options.map((text, i) => {
+      const input = html("input", { type: "radio", name, checked: i === 0, onclick: () => pick(i) });
+      box.append(html("label", {}, input, html("span", {}, text)));
+      return input;
+    });
+    return { box, set: (i) => { inputs[i].checked = true; } };
   }
 
   // ---------- six rotors: the switch, and the numbers in the notes ----------
@@ -50,15 +54,10 @@ const Explainer = (() => {
       });
       $("allocation-table").replaceChildren(table);
     };
-    const choice = html("div", { className: "seg choice" });
-    choice.setAttribute("role", "radiogroup");
-    choice.setAttribute("aria-label", "Rotor geometry");
-    for (const [name, tilted] of [["Tilted", true], ["Parallel", false]]) {
-      const input = html("input", { type: "radio", name: "tilt", checked: tilted, onchange: () => show(tilted) });
-      choice.append(html("label", {}, input, html("span", {}, name)));
-    }
-    $("fig-allocation").before(choice);
+    const pick = choice("Rotor geometry", "tilt", ["Tilted", "Parallel"], (i) => show(i === 0));
+    $("fig-allocation").before(pick.box);
     show(true);
+    return (parallel) => { pick.set(parallel ? 1 : 0); show(!parallel); };
   }
 
   // ---------- terms: an equation and the vectors of its drawing ----------
@@ -212,7 +211,7 @@ const Explainer = (() => {
     Drawing.problem($("fig-problem"), MATH, STILLS);
     Drawing.frames($("fig-frames"), MATH, STILLS);
     Drawing.rotor($("fig-rotor"), MATH, STILLS);
-    allocationFigure(params, 0.0203);
+    const setParallel = allocationFigure(params, 0.0203);
     Drawing.freebody($("fig-newton"), MATH, STILLS, { thrusts: false });
     Drawing.freebody($("fig-model"), MATH, STILLS, { thrusts: true });
     Drawing.paths($("fig-reality"), MATH, STILLS, TALK, { knode: false });
@@ -233,8 +232,10 @@ const Explainer = (() => {
     for (const view of ["training", "flight", "observer"]) diagrams[view] = Diagram.create($(`diagram-${view}`), DIAGRAM, MATH, { view });
     plots();
     Talk.start({
-      allocation: (parallel) => document.querySelectorAll("#allocation input[name=tilt]")[parallel ? 1 : 0].click(),
-      observer: (learned) => diagrams.observer.setSwitch(learned ? "nemo" : "mo"),
+      // One more step turns the switch of the screen, so that no mouse is needed.
+      allocation: { extra: 1, at: (step, forward, built) => setParallel(step > built) },
+      observer: { extra: 1, at: (step, forward, built) => diagrams.observer.setSwitch(step > built ? "nemo" : "mo") },
+      ...Flights.create(choice),
     });
   }
   return { start };

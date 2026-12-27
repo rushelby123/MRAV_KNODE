@@ -22,13 +22,14 @@ export class Camera {
   sway = true; // slow movement of the viewpoint
   lookBelow = LOOK_BELOW;
   velocity = [0, 0, 0];
-  framed = null; // {points, margin} of a still camera
+  framed = null; // {points, margin, nearest} of a still camera
   elevation = ELEVATION;
   azimuth = AZIMUTH;
 
-  // Stand still where every point is in view, with `margin` metres around it. null: follow again.
-  frame(points, margin = 0.6) {
-    this.framed = points && points.length ? { points, margin, poses: new Map() } : null;
+  // Stand still where every point is in view, with `margin` metres around it, never nearer than
+  // `nearest` metres. null: follow again.
+  frame(points, margin = 0.6, nearest = 2.6) {
+    this.framed = points && points.length ? { points, margin, nearest, poses: new Map() } : null;
   }
 
   // Critically damped alpha-beta tracker: it smooths the steps of the recorded samples and has no
@@ -75,7 +76,7 @@ export class Camera {
 
   // The nearest pose that shows all the points of frame(), looking at the middle of them.
   still(aspect) {
-    const { points, margin, poses } = this.framed;
+    const { points, margin, nearest, poses } = this.framed;
     const found = poses.get(aspect);
     if (found) return found;
     const back = this.back(this.azimuth);
@@ -88,7 +89,7 @@ export class Camera {
     let look = [0, 1, 2].map((i) => (Math.min(...seen.map((s) => s[i])) + Math.max(...seen.map((s) => s[i]))) / 2);
     let d = 3;
     for (let round = 0; round < 12; round++) {
-      d = Math.max(this.zoom * 2.6, ...seen.map(([x, y, z]) => Math.max(Math.abs(x - look[0]) + margin, (Math.abs(y - look[1]) + margin) * aspect) / (half * aspect) - (z - look[2])));
+      d = Math.max(this.zoom * nearest, ...seen.map(([x, y, z]) => Math.max(Math.abs(x - look[0]) + margin, (Math.abs(y - look[1]) + margin) * aspect) / (half * aspect) - (z - look[2])));
       const on = seen.map(([x, y, z]) => [x - look[0], y - look[1]].map((v) => v / (d + z - look[2])));
       for (const i of [0, 1]) look[i] += (d * (Math.min(...on.map((o) => o[i])) + Math.max(...on.map((o) => o[i])))) / 2;
     }

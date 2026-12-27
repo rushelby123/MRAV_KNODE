@@ -27,6 +27,7 @@ SCRIPTS = (
     "charts.js",
     "explainer/diagram.js",
     "explainer/drawing.js",
+    "explainer/flights.js",
     "explainer/explainer.js",
     "explainer/talk.js",
     "train.js",

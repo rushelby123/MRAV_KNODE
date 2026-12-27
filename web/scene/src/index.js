@@ -95,8 +95,8 @@ function create(container, options = {}) {
 
     // Stand still where all these points are in view, with `margin` metres around them; null
     // follows the real drone again.
-    frame(points, margin) {
-      camera.frame(points, margin);
+    frame(points, margin, nearest) {
+      camera.frame(points, margin, nearest);
     },
 
     // Write the distance on the line from each ghost to the real drone.

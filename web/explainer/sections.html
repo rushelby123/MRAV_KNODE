@@ -80,10 +80,9 @@
   <div class="pair aside"><p><b>Wrong numbers:</b> mass, inertia, geometry</p><p><b>Missing physics:</b> drag, battery, motor lag</p></div>
   <p class="tag">Simulated, {{horizon}} s of flight, wrong parameters</p>
   <details class="notes"><summary>Notes</summary>
-    <p>Test flight {{path_flight}} of the thesis data, from {{path_start}} s. Same start and same thrusts for both. $@phi$ is a missing acceleration: the gap of {{gap_physics}} cm is what it builds up; over {{windows}} stretches of test flight the median is {{median_physics}} cm.</p>
-    <p>The model has wrong parameters, called MG-1: mass, inertia, arm, tilt and rotor coefficients are off by 2.5 to 20%. They explain almost all of the missing linear acceleration. The missing angular acceleration also contains a small torque of the thesis simulator that grows with the thrusts.</p>
-    <p><b>The gap is not made by the wrong parameters alone.</b> That small torque turns the drone, and over 2 s a small rotation moves it far: even a model with the true parameters ends {{median_true}} cm away, in the median.</p>
-    <p>The labels name what a real drone would add. The simulator below can switch those effects on.</p>
+    <p>Same start and same thrusts for both. $@phi$ is a missing acceleration: the gap of {{gap_physics}} is what it builds up in {{horizon}} s. This is test flight {{path_flight}}, from {{path_start}} s; over {{windows}} stretches of test flight the median is {{median_physics}}.</p>
+    <p>The model is wrong on six numbers: mass −15%, inertia +20%, rotor tilt +10%, arm −5%, torque coefficient −20%, thrust coefficient +20%. <b>These errors are larger than those of the paper</b>, chosen to make the effect visible. Most of the gap is upwards, because the model believes in a lighter drone.</p>
+    <p>The labels name what a real drone would add. The experiments of the simulator below show some of it.</p>
     <p>A steady wind present during training would be learned as residual. One that appears later would be reported as a push.</p>
     <sources of="reality"></sources>
   </details>
@@ -94,11 +93,11 @@
   <p class="one">A small network learns the missing part.</p>
   <eq id="network" class="star"></eq>
   <figure class="drawing chart"><div class="plot" id="plot-residual"></div></figure>
-  <p class="tag">Simulated, test flight {{residual_flight}}, thesis network, wrong parameters</p>
+  <p class="tag">Simulated, test flight {{residual_flight}}, wrong parameters</p>
   <details class="notes"><summary>Notes</summary>
-    <p>The curve is the first of the six components: the missing acceleration along the world x axis. For the three linear components the network leaves {{left_linear}} m/s² of the {{missing_linear}} m/s² that were missing.</p>
-    <p><b>Rotation is not learned on this flight.</b> There {{missing_angular}} rad/s² were missing, and the error with the network is {{left_angular}} rad/s². Root mean squares on this flight, measured from the recording one sample at a time.</p>
-    <p>The thesis network has three hidden layers for each branch and also reads the external wrench, which is zero here. The paper describes one hidden layer of 64 units.</p>
+    <p>The curve is the first of the six components: the missing acceleration along the world x axis. On this flight {{missing_linear}} m/s² were missing in the three linear components, and the network leaves {{left_linear}}. In the three angular ones {{missing_angular}} rad/s² were missing, and it leaves {{left_angular}}. Root mean squares, measured from the flight one sample at a time.</p>
+    <p>The network is the one the paper describes, one hidden layer of 64 units for the force and one for the torque, trained here on flights where nobody pushes.</p>
+    <p><b>Here a network is not needed.</b> With wrong parameters the missing part is linear in the state and in the thrusts, and a linear fit does as well or better. On the battery of the simulator it is not linear, and there the network is ahead.</p>
     <sources of="network split onestep"></sources>
   </details>
 </section>
@@ -111,7 +110,7 @@
   <eq id="hybrid" class="small"></eq>
   <p class="tag">Simulated, same flight as before</p>
   <details class="notes"><summary>Notes</summary>
-    <p>After {{horizon}} s the KNODE model is {{gap_knode}} cm from the real drone, the physics model {{gap_physics}} cm. Over {{windows}} stretches of test flight the medians are {{median_knode}} and {{median_physics}} cm. Almost all of the error that remains comes from the rotation, which this network hardly improves.</p>
+    <p>After {{horizon}} s the KNODE model is {{gap_knode}} from the real drone, the physics model {{gap_physics}}. Over {{windows}} stretches of test flight the medians are {{median_knode}} and {{median_physics}}. In the {{windows_inside}} stretches where speeds and thrusts stay in the range of the training flights, the gap of the KNODE model is at most {{largest_inside}}. Where they leave it, it reaches {{largest_knode}}: a network knows only what it has seen.</p>
     <sources of="knode hybrid"></sources>
   </details>
 </section>
@@ -141,25 +140,50 @@
   </details>
 </section>
 
-<section id="flight" class="screen wide coloured">
-  <h2>In flight</h2>
-  <p class="one">Everything running on the drone.</p>
-  <figure class="drawing diagram-host"><div id="diagram-flight"></div></figure>
+<section id="predict" class="screen wide coloured">
+  <h2>Use 1: predict</h2>
+  <p class="one">Same start, same commands: who stays with the real drone?</p>
+  <figure class="drawing" id="fig-predict"></figure>
+  <p class="tag">Simulated, {{run}} s, wrong parameters <button type="button" id="again">Run again</button></p>
+  <p class="bridge" data-step="3">If the model predicts the motion well, what it cannot explain is the push.</p>
   <details class="notes"><summary>Notes</summary>
-    <p>The network no longer changes. The wrench observer uses the same KNODE model that was trained, and estimates the push. A force controller could use that estimate; here nothing does. The push itself enters only the real drone: no software reads it.</p>
-    <p>The state estimator is assumed perfect here.</p>
+    <p>The question of this use is "Where will the drone be?". It checks that the model is accurate. Everything on this screen is simulated, with wrong parameters: the drone flies a circle, and both models start from its state and get its thrusts, but nothing that happens later.</p>
+    <p>This circle is an easy flight. On {{flights}} test flights never used for training, the root mean square of the position error after 2 s is {{run_physics}} for the physics, {{run_network}} for the network and {{run_linear}} for a linear fit. With three training seeds the network goes from {{run_best}} to {{run_worst}}.</p>
+    <p>The parameters are more wrong than in the paper, chosen to make the effect visible. The simulator below also has the errors of the paper.</p>
   </details>
 </section>
 
 <section id="observer" class="screen wide coloured">
-  <h2>The wrench observer</h2>
-  <p class="one">Add the learned part, and the phantom goes away.</p>
-  <figure class="drawing diagram-host"><div id="diagram-observer"></div></figure>
-  <figure class="drawing chart low" data-step="5"><div class="plot" id="plot-push"></div></figure>
-  <p class="tag" data-step="5">Simulated, test flight {{push_flight}}, vertical force</p>
+  <h2>Use 2: estimate the wrench</h2>
+  <p class="one">What the model cannot explain is the push.</p>
+  <p class="tag">The goal of the paper</p>
+  <figure class="drawing diagram-host" data-part="whole"><div id="diagram-flight"></div></figure>
+  <figure class="drawing diagram-host" data-part><div id="diagram-observer"></div></figure>
   <details class="notes"><summary>Notes</summary>
-    <p>MO is the classical momentum-based observer, NeMO the same with the learned part. On this flight the error of the force is {{mo_push}} N with MO and {{nemo_push}} N with NeMO: root mean squares after the first second, force only. Of the flights with a strong vertical push, it is the one closest to the median error of all seven. Nearly all of what remains with NeMO is delay: 10 ms with a gain of 100/s. The thesis network used for this curve also reads the current estimate of the push.</p>
-    <p>For the torque NeMO is not better than MO with this network.</p>
+    <p>The question of this use is "What is pushing the drone?". It is the goal of the paper.</p>
+    <p>First the whole drone in flight. The network no longer changes. The wrench observer uses the same KNODE model that was trained, and estimates the push. A force controller could use that estimate; here nothing does. The push itself enters only the real drone: no software reads it. The state estimator is assumed perfect here.</p>
+    <p>Then the inside of the observer. It compares the momentum of the drone with the momentum that the model explains: the difference must come from outside. MO is the classical momentum-based observer, with the physics model alone. NeMO is the same with the learned part. Use the switch in the diagram to compare them.</p>
     <sources of="momentum observer mo nemo"></sources>
+  </details>
+</section>
+
+<section id="wrench" class="screen wide coloured">
+  <h2>The wrench</h2>
+  <p class="one">The classical observer mistakes model errors for a push. NeMO does not.</p>
+  <div class="verdict">
+    <div class="moments"><figure class="drawing" id="fig-wrench"></figure></div>
+    <div class="scores" data-step="3">
+      <p class="mo"><span>MO</span> <b>{{mo_push}} N</b></p>
+      <p class="nemo"><span>NeMO</span> <b>{{nemo_push}} N</b> <small>network or linear fit</small></p>
+      <p class="tag">RMS error, simulated</p>
+      <p class="published">Paper's flights and settings, Table II: <span class="mo">435</span> → <span class="nemo">69</span></p>
+    </div>
+    <figure class="drawing chart low"><div class="plot" id="plot-push"></div></figure>
+  </div>
+  <details class="notes"><summary>Notes</summary>
+    <p>The drone hovers. For 2.5 s nobody pushes, and MO reports a force of 3.8 N that does not exist: it is the error of the mass. Then somebody pushes with 4 N along x. NeMO follows, MO adds its phantom to the push.</p>
+    <p>The two large numbers are root mean square errors of the force on {{flights}} test flights with pushes, never used for training: {{mo_push}} N for MO, {{nemo_push}} N for NeMO with the network, {{linear_push}} N with a linear fit. On {{flights}} flights where nobody pushes they are {{mo_quiet}}, {{nemo_quiet}} and {{linear_quiet}} N. The strongest push of those flights is {{strongest}} N, less than the error of MO. The gain is 100/s, the first second is left out, and there is no sensor noise: with noise what is left of the error of NeMO is mostly noise, as the simulator shows.</p>
+    <p><b>A limit.</b> NeMO reads 85% of the push, because the model believes 85% of the mass. A push moves the real mass, and no training flight had a push that could show it. That is most of the {{nemo_push}} N. With this strong and steady push the network also adds 0.4 N upwards that a linear fit does not: the thrusts leave the range of its training flights.</p>
+    <p><b>The published result</b> is on the flights and settings of the paper, not comparable with the numbers above. Table II, uncertainty MG-1, MO against NeMO (α = 50): hovering 8.6 and 0.49, free flight 26 and 1.5, hovering with a push 97 and 19, free flight with a push 303 and 48. The column "All", their sum, goes from 435 to 69. The table gives no unit.</p>
   </details>
 </section>

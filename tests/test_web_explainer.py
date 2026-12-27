@@ -4,6 +4,8 @@ import re
 from html.parser import HTMLParser
 from pathlib import Path
 
+import pytest
+
 HERE = Path(__file__).parents[1] / "web" / "explainer"
 CONTENT = json.loads((HERE / "content.json").read_text())
 HTML = (HERE / "dist/explainer.html").read_text()
@@ -13,7 +15,7 @@ PAGE = (HERE.parent / "index.html").read_text()
 def test_the_rendered_math_is_up_to_date():
     """If this fails: cd web/explainer && node build.mjs, then uv run python web/build.py."""
     names = ["content.json", "sections.html", "diagram.json"]
-    names += ["../../results/observer.json", "../../results/talk.json"]
+    names += [f"../../results/{n}.json" for n in ("observer", "talk", "lab")]
     text = "\0".join((HERE / n).read_text() for n in names)
     stamp = json.loads((HERE / "dist/math.json").read_text())["stamp"]
     assert hashlib.sha256(text.encode()).hexdigest()[:16] == stamp
@@ -56,6 +58,29 @@ def test_numbers_in_the_text_come_from_the_results():
     assert f"{mo:.2f}&nbsp;N" in HTML and f"{nemo:.3f}&nbsp;N" in HTML
 
 
+def test_the_conclusion_shows_the_measured_errors():
+    """Screen 14: this project's errors, and beside them those of Table II of the paper."""
+    lab = json.loads((HERE / "../../results/lab.json").read_text())["runs"]
+    (network, linear) = (
+        next(
+            r["metrics"]["observer"]["wrench"]
+            for r in lab
+            if (r["preset"], r["noise"], r["seed"], r["model"]) == ("wrong-parameters", 0, 0, name)
+        )
+        for name in ("paper", "linear")
+    )
+    screen = dict(SCREEN.findall(HTML))["wrench"]
+    big = [float(n) for n in re.findall(r"<b>([\d.]+) N</b>", screen)]
+    assert big[0] == pytest.approx(network["physics"]["force"], rel=0.02)
+    assert big[1] == pytest.approx(network["model"]["force"], rel=0.05)
+    # "network or linear fit": one number for both.
+    assert big[1] == pytest.approx(linear["model"]["force"], rel=0.05)
+    # Table II, MG-1, column "All": 434.9977 for MO, 69.1641 for NeMO with alpha = 50.
+    published = re.search(r'class="published">(.*?)</p>', screen).group(1)
+    assert re.findall(r"\b\d+\b", published) == ["435", "69"]
+    assert "Paper" in published and "simulated" in screen
+
+
 SCREEN = re.compile(r'<section id="([\w-]+)" class="screen[^>]*>(.*?)</section>', re.S)
 
 
@@ -80,7 +105,8 @@ class Words(HTMLParser):
 
     def handle_data(self, data):
         if not any(self.stack):
-            self.words += re.findall(r"[\w'-]*\w[\w'-]*", data)
+            # A decimal number is one word.
+            self.words += re.findall(r"\d+\.\d+|[\w'-]*\w[\w'-]*", data)
 
 
 def visible_words(html: str) -> int:
@@ -91,7 +117,7 @@ def visible_words(html: str) -> int:
 
 def test_screens_are_shown_not_read():
     counts = {name: visible_words(body) for name, body in SCREEN.findall(HTML)}
-    assert len(counts) == 13
+    assert len(counts) == 14
     assert max(counts.values()) <= 35, counts
     assert sum(counts.values()) <= 350, counts
 
@@ -120,6 +146,12 @@ def test_the_model_is_assembled_before_the_network_and_the_diagrams():
     )
     # The left side, and g, m and J, which stand in Newton and Euler with their usual names.
     assert used - set(re.findall(r"@([a-zA-Z]+\d?)", before)) == {"ftilde"}
+
+
+def test_the_explanation_ends_on_the_wrench():
+    names = [name for name, _ in SCREEN.findall(HTML)]
+    assert names[-4:] == ["training", "predict", "observer", "wrench"]
+    assert PAGE.index('<section id="wrench"') < PAGE.index('id="simulator"')
 
 
 def test_terms_have_a_vector():

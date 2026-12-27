@@ -8,10 +8,13 @@ const Charts = (() => {
     if (text !== undefined) node.textContent = text;
     return node;
   }
+  // A chart is laid out for text of 14 px. With a larger font, as in a talk, all of it grows but the
+  // lines, which keep their thickness.
   function svgIn(box, label) {
     let svg = box.querySelector("svg");
     if (!svg) svg = box.appendChild(document.createElementNS(NS, "svg"));
-    const w = Math.max(280, box.clientWidth), h = box.clientHeight || 260;
+    const scale = parseFloat(getComputedStyle(box).fontSize) / 14;
+    const w = Math.max(280, box.clientWidth / scale), h = (box.clientHeight || 260) / scale;
     svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
     svg.setAttribute("role", "img");
     svg.setAttribute("aria-label", label);
@@ -134,8 +137,8 @@ const Charts = (() => {
   }
 
   // Curves over the last `window` seconds; the right edge is the current instant. `positive`: the
-  // axis starts from zero, for quantities without a sign.
-  function timeChart(box, { points, series, unit, window: span, now, floor = unit === "N" ? 0.5 : 0.1, positive = false, digits = 3, label = `Missing wrench over time, ${unit}` }) {
+  // axis starts from zero, for quantities without a sign. `title` stands over the axis, before the unit.
+  function timeChart(box, { points, series, unit, title, window: span, now, floor = unit === "N" ? 0.5 : 0.1, positive = false, digits = 3, label = `Missing wrench over time, ${unit}` }) {
     const [svg, w, h] = svgIn(box, label);
     const tip = tooltip(box);
     const L = 50, R = w < 460 ? 84 : 118, T = 28, B = 42;
@@ -151,7 +154,7 @@ const Charts = (() => {
       el(svg, "line", { x1: L, x2: w - R, y1: sy(v), y2: sy(v), class: v === 0 ? "zero" : "grid" });
       el(svg, "text", { x: L - 7, y: sy(v) + 4, "text-anchor": "end" }, sig(v));
     }
-    el(svg, "text", { x: 0, y: 13 }, unit);
+    el(svg, "text", { x: 0, y: 13 }, title ? `${title}, ${unit}` : unit);
     const every = span <= 3 ? 0.5 : 2;
     for (let t = Math.ceil(x0 / every) * every; t <= x0 + span + 1e-9; t += every) el(svg, "text", { x: sx(t), y: h - B + 18, "text-anchor": "middle" }, String(t));
     el(svg, "text", { x: (L + w - R) / 2, y: h - 4, "text-anchor": "middle" }, "Time (s)");
@@ -162,13 +165,14 @@ const Charts = (() => {
       if (!line.length) continue;
       el(svg, "polyline", {
         points: line.map((p) => `${sx(p.t).toFixed(1)},${sy(p[s.field]).toFixed(1)}`).join(" "),
-        fill: "none", style: `stroke:var(${s.color});stroke-width:${s.width || 1.5};stroke-dasharray:${s.dash ? "5 4" : "none"};stroke-linejoin:round`,
+        fill: "none", style: `stroke:var(${s.color});stroke-width:${s.width || 1.5};stroke-dasharray:${s.dash ? "9 7" : "none"};stroke-linejoin:round`,
       });
       const last = line[line.length - 1];
       el(svg, "circle", { cx: sx(last.t), cy: sy(last[s.field]), r: 3.5, style: `fill:var(${s.color});stroke:var(--surface);stroke-width:1.5` });
       ends.push({ y: sy(last[s.field]), color: s.color, name: s.name, dash: s.dash });
     }
-    endLabels(svg, ends, sx(points[points.length - 1].t) + 6, T, h - B);
+    // The names of curves at zero stand above the axis, not on it.
+    endLabels(svg, ends, sx(points[points.length - 1].t) + 6, T, h - B - (positive ? 10 : 0));
     const cursor = el(svg, "line", { y1: T, y2: h - B, class: "cursor", visibility: "hidden", x1: 0, x2: 0 });
     onHover(box, (at) => {
       tip.hidden = at === null;

@@ -1,7 +1,8 @@
 // Checks of the built page in a real browser, for what the Python tests cannot see:
 //   PLAYWRIGHT=/path/to/playwright-core node check.mjs
 // no line of the explanation thicker than 1.5 px, no console error, nothing wider than the window,
-// and the whole talk forward and back with the keys of a remote. Exit code 1 if something fails.
+// the whole talk forward and back with the keys of a remote, and the two films step by step. Exit
+// code 1 if something fails.
 import { createRequire } from "node:module";
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || "playwright-core");
 const url = new URL("../index.html", import.meta.url).href;
@@ -41,7 +42,7 @@ for (const [width, height] of [[1920, 1080], [1280, 720], [390, 844]]) {
     if (id === "simulator") break;
     await page.keyboard.press(["ArrowRight", " ", "PageDown"][presses++ % 3]);
   }
-  if (visited.length !== 14) fail(`screens reached: ${visited}`);
+  if (visited.length !== 15) fail(`screens reached: ${visited}`);
   for (let i = 0; i < presses; i++) await page.keyboard.press(i % 2 ? "PageUp" : "ArrowLeft");
   if ((await now()) !== "problem") fail(`going back ends on ${await now()}`);
   await page.keyboard.press("Escape");
@@ -49,5 +50,46 @@ for (const [width, height] of [[1920, 1080], [1280, 720], [390, 844]]) {
   console.log(`${width}x${height}: ${visited.length} screens, ${presses} key presses`);
   await page.close();
 }
+
+// The two films of the talk: what each step shows, and that nothing is told before its step.
+await Promise.all(["no-preference", "reduce"].map(async (reducedMotion) => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, reducedMotion });
+  const expect = (what, right, found) => right || problems.push(`films, ${reducedMotion}: ${what}, found ${JSON.stringify(found)}`);
+  page.on("pageerror", (e) => problems.push(e.message));
+  page.on("console", (m) => m.type() === "error" && problems.push(m.text()));
+  await page.addInitScript(() => { Element.prototype.requestFullscreen = undefined; });
+  await page.goto(url);
+  await page.click("#present");
+  const next = () => page.keyboard.press("ArrowRight");
+  const reach = async (id) => { for (let i = 0; i < 80 && (await page.evaluate(() => document.querySelector(".now").id)) !== id; i++) await next(); };
+  const words = (id) => page.evaluate((id) => [...document.querySelectorAll(`#${id} .drawing .word`)].map((n) => n.textContent), id);
+  const shown = (query) => page.evaluate((q) => !document.querySelector(q).classList.contains("later"), query);
+  const wait = (text, id) => page.waitForFunction(([t, i]) => [...document.querySelectorAll(`#${i} .drawing .word`)].some((n) => new RegExp(t).test(n.textContent)), [text, id], { timeout: 20000 }).catch(() => {});
+
+  await reach("predict");
+  let now = await words("predict");
+  expect("the start tells no result", now.length === 3 && !now.some((w) => /\d/.test(w)), now);
+  await next();
+  await wait(" m$", "predict");
+  now = await words("predict");
+  expect("the physics is metres away", now.some((w) => /^[1-9]\.\d\d m$/.test(w)), now);
+  expect("network and linear fit are within a millimetre", ["network", "linear fit"].every((name) => now.some((w) => w.includes(name) && /(under )?0\.\d mm away$/.test(w))), now);
+  expect("the bridge waits", !(await shown("#predict .bridge")), "it shows");
+  await next();
+  expect("the bridge comes", await shown("#predict .bridge"), "it does not show");
+
+  await reach("wrench");
+  const moment = () => page.evaluate(() => [...document.querySelectorAll("#wrench .choice input")].findIndex((n) => n.checked));
+  now = await words("wrench");
+  expect("nobody pushes: only MO reports a force", now.length === 2 && now.includes("MO") && now.includes("NeMO: no force") && (await moment()) === 0, now);
+  await next();
+  await wait("^push$", "wrench");
+  now = await words("wrench");
+  expect("somebody pushes: three arrows", now.length === 3 && ["MO", "NeMO", "push"].every((w) => now.includes(w)) && (await moment()) === 1, now);
+  expect("the numbers wait", !(await shown("#wrench .scores")), "they show");
+  await next();
+  expect("the numbers come", await shown("#wrench .scores"), "they do not show");
+  await page.close();
+}));
 await browser.close();
 if (problems.length) { console.error([...new Set(problems)].join("\n")); process.exitCode = 1; } else console.log("no problem found");

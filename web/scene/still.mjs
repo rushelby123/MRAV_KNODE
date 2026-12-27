@@ -27,7 +27,7 @@ const stills = here("../explainer/stills");
 const math = JSON.parse(readFileSync(here("../explainer/dist/math.json"), "utf8"));
 const wanted = [
   "x_W", "y_W", "z_W", "x_B", "y_B", "z_B", "@p", "@FW", "@FB", "@FA", "x_{A_i}", "y_{A_i}", "z_{A_i}", "@gammai", "@Omega", "@taui",
-  "-@m\\,@g\\,@zW", "@fa", "@fe", "@taua", "@taue", "@omega", "-@omega\\times @J\\,@omega", ...[1, 2, 3, 4, 5, 6].map((i) => `@gamma{\\gamma_${i}}`), "@x", "@y", "@xbar", "@xhat", "@phi", "@fhat",
+  "-@m\\,@g\\,@zW", "@fa", "@fe", "@taua", "@taue", "@omega", "-@omega\\times @J\\,@omega", ...[1, 2, 3, 4, 5, 6].map((i) => `@gamma{\\gamma_${i}}`), "@x", "@y", "@xbar", "@xhat", "@fhat",
 ];
 const missing = wanted.filter((k) => !math.labels[k]);
 if (missing.length) throw new Error(`labels missing from dist/math.json: ${missing.join("  ")}`);

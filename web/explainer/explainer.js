@@ -15,10 +15,17 @@ const Explainer = (() => {
   // ---------- plots ----------
   // Data of results/talk.json, written by experiments/talk.py.
   function residualPlot() {
-    const { true: real, learned, dt } = TALK.residual;
+    const { true: real, learned, dt, missing, left } = TALK.residual;
     const points = real.map((v, i) => ({ t: i * dt, real: v, learned: learned[i] }));
     const series = [{ field: "real", color: "--residual", name: "missing" }, { field: "learned", color: "--learned", name: "learned", dash: true }];
-    Charts.timeChart($("plot-residual"), { points, series, unit: "m/s²", window: 8, now: 8, floor: 0.1, label: "Missing acceleration along x, and what the network learned" });
+    const axis = { unit: "m/s²", window: 8, now: 8 };
+    Charts.timeChart($("plot-residual"), { ...axis, points, series, floor: 0.1, time: false, label: "Missing acceleration along x, and what the network learned" });
+    // The two curves look like one: their difference on a scale of its own.
+    const times = Number((missing[0] / left[0]).toPrecision(2)), heading = `Difference, m/s²: about ${times} times smaller`;
+    Charts.timeChart($("plot-difference"), {
+      ...axis, points: real.map((v, i) => ({ t: i * dt, difference: v - learned[i] })), series: [{ field: "difference", color: "--residual", name: "difference" }],
+      limit: 0.001, ends: false, heading, digits: 4, label: `${heading}. Missing minus learned, on its own scale`,
+    });
   }
   function plots() {
     // Drawn again whenever the box changes size, so that lines and text keep their thickness.

@@ -136,28 +136,48 @@ const Charts = (() => {
     if (box.hover !== undefined && box.hover !== null) box.hoverHandler(box.hover);
   }
 
+  // Words that end at `right`, on as many lines as the width asks for.
+  function underCurve(svg, { text, color }, right, y, width) {
+    const node = el(svg, "text", { x: right, "text-anchor": "end", class: "note", style: `fill:var(${color})` });
+    if (width < 150) node.style.fontSize = "13px";
+    const line = () => el(node, "tspan", { x: right, y: y + 16 * node.childElementCount });
+    let span = line();
+    for (const word of text.split(" ")) {
+      const before = span.textContent;
+      span.textContent = before ? `${before} ${word}` : word;
+      if (before && span.getComputedTextLength() > width) {
+        span.textContent = before;
+        span = line();
+        span.textContent = word;
+      }
+    }
+  }
+
   // Curves over the last `window` seconds; the right edge is the current instant. `positive`: the
-  // axis starts from zero, for quantities without a sign. `title` stands over the axis, before the unit.
-  function timeChart(box, { points, series, unit, title, window: span, now, floor = unit === "N" ? 0.5 : 0.1, positive = false, digits = 3, label = `Missing wrench over time, ${unit}` }) {
+  // axis starts from zero, for quantities without a sign. `title` stands over the axis, before the unit,
+  // `heading` in place of both. `limit`: a fixed axis, with lines at its ends and at zero only. `time`
+  // and `ends`: without the time axis, without the names at the ends, for plots that share them.
+  // `note`: {field, from, color, text}, words under the last value of a curve, right of the time `from`.
+  function timeChart(box, { points, series, unit, title, heading, window: span, now, floor = unit === "N" ? 0.5 : 0.1, positive = false, digits = 3, limit: fixed, time = true, ends: named = true, note, label = `Missing wrench over time, ${unit}` }) {
     const [svg, w, h] = svgIn(box, label);
     const tip = tooltip(box);
-    const L = 50, R = w < 460 ? 84 : 118, T = 28, B = 42;
+    const L = 50, R = w < 460 ? 84 : 118, T = fixed ? 24 : 28, B = !time ? 10 : fixed ? 38 : 42;
     const x0 = Math.max(0, now - span);
     const all = points.flatMap((p) => series.map((s) => p[s.field])).filter(Number.isFinite);
     const peak = Math.max(...all.map(Math.abs), floor);
     const step = 10 ** Math.floor(Math.log10(peak));
-    const limit = Math.ceil((peak * 1.1) / step) * step;
+    const limit = fixed ?? Math.ceil((peak * 1.1) / step) * step;
     const sx = (t) => L + ((t - x0) / span) * (w - L - R);
     const low = positive ? 0 : -limit;
     const sy = (v) => T + ((limit - v) / (limit - low)) * (h - T - B);
-    for (const v of positive ? [0, limit / 2, limit] : [-limit, -limit / 2, 0, limit / 2, limit]) {
+    for (const v of positive ? [0, limit / 2, limit] : fixed ? [-limit, 0, limit] : [-limit, -limit / 2, 0, limit / 2, limit]) {
       el(svg, "line", { x1: L, x2: w - R, y1: sy(v), y2: sy(v), class: v === 0 ? "zero" : "grid" });
       el(svg, "text", { x: L - 7, y: sy(v) + 4, "text-anchor": "end" }, sig(v));
     }
-    el(svg, "text", { x: 0, y: 13 }, title ? `${title}, ${unit}` : unit);
+    el(svg, "text", { x: 0, y: 13 }, heading ?? (title ? `${title}, ${unit}` : unit));
     const every = span <= 3 ? 0.5 : 2;
-    for (let t = Math.ceil(x0 / every) * every; t <= x0 + span + 1e-9; t += every) el(svg, "text", { x: sx(t), y: h - B + 18, "text-anchor": "middle" }, String(t));
-    el(svg, "text", { x: (L + w - R) / 2, y: h - 4, "text-anchor": "middle" }, "Time (s)");
+    for (let t = Math.ceil(x0 / every) * every; time && t <= x0 + span + 1e-9; t += every) el(svg, "text", { x: sx(t), y: h - B + 18, "text-anchor": "middle" }, String(t));
+    if (time) el(svg, "text", { x: (L + w - R) / 2, y: h - 4, "text-anchor": "middle" }, "Time (s)");
     if (!points.length) return;
     const ends = [];
     for (const s of series) {
@@ -172,7 +192,8 @@ const Charts = (() => {
       ends.push({ y: sy(last[s.field]), color: s.color, name: s.name, dash: s.dash });
     }
     // The names of curves at zero stand above the axis, not on it.
-    endLabels(svg, ends, sx(points[points.length - 1].t) + 6, T, h - B - (positive ? 10 : 0));
+    if (named) endLabels(svg, ends, sx(points[points.length - 1].t) + 6, T, h - B - (positive ? 10 : 0));
+    if (note) underCurve(svg, note, w - R, sy(points[points.length - 1][note.field]) + 18, w - R - sx(note.from));
     const cursor = el(svg, "line", { y1: T, y2: h - B, class: "cursor", visibility: "hidden", x1: 0, x2: 0 });
     onHover(box, (at) => {
       tip.hidden = at === null;

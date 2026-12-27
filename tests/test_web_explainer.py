@@ -59,7 +59,7 @@ def test_numbers_in_the_text_come_from_the_results():
 
 
 def test_the_conclusion_shows_the_measured_errors():
-    """Screen 14: this project's errors, and beside them those of Table II of the paper."""
+    """Screen 14: this project's errors, and under them the gain of Table II of the paper."""
     lab = json.loads((HERE / "../../results/lab.json").read_text())["runs"]
     (network, linear) = (
         next(
@@ -76,9 +76,14 @@ def test_the_conclusion_shows_the_measured_errors():
     # "network or linear fit": one number for both.
     assert big[1] == pytest.approx(linear["model"]["force"], rel=0.05)
     # Table II, MG-1, column "All": 434.9977 for MO, 69.1641 for NeMO with alpha = 50.
+    mo, nemo = 434.9977, 69.1641
     published = re.search(r'class="published">(.*?)</p>', screen).group(1)
-    assert re.findall(r"\b\d+\b", published) == ["435", "69"]
-    assert "Paper" in published and "simulated" in screen
+    percent = round(100 * (1 - nemo / mo))
+    assert re.sub(r"<[^>]+>", "", published) == (
+        f"In the paper: total error {percent}% lower (Table II, MG-1)"
+    )
+    assert f"The sums of the four scenarios are {mo:.1f} and {nemo:.1f}." in screen
+    assert "simulated" in screen
 
 
 SCREEN = re.compile(r'<section id="([\w-]+)" class="screen[^>]*>(.*?)</section>', re.S)
@@ -152,6 +157,49 @@ def test_the_explanation_ends_on_the_wrench():
     names = [name for name, _ in SCREEN.findall(HTML)]
     assert names[-4:] == ["training", "predict", "observer", "wrench"]
     assert PAGE.index('<section id="wrench"') < PAGE.index('id="simulator"')
+
+
+def test_the_difference_of_the_residuals_is_shown_to_scale():
+    """Screen 8: the strip holds missing minus learned, and says how small it is."""
+    r = json.loads((HERE / "../../results/talk.json").read_text())["residual"]
+    difference = [a - b for a, b in zip(r["true"], r["learned"], strict=True)]
+    # The strip shows all of it, on an axis that is not much wider than it needs.
+    assert 0.0005 < max(map(abs, difference)) <= 0.001
+    rms = (sum(d * d for d in difference) / len(difference)) ** 0.5
+    assert rms == pytest.approx(r["left"][0], rel=0.1)
+    factor = float(f"{r['missing'][0] / r['left'][0]:.2g}")
+    assert factor == 490
+    screen = dict(SCREEN.findall(HTML))["network"]
+    assert f"about {factor:g} times smaller" in screen
+    # The axis of the plot above ends at 0.3, that of the strip at 0.001.
+    assert max(map(abs, r["true"] + r["learned"])) == pytest.approx(0.27, abs=0.01)
+    assert "scale 300 times finer" in screen
+    assert 'id="plot-difference"' in screen
+    script = (HERE / "explainer.js").read_text()
+    assert "limit: 0.001" in script and "missing[0] / left[0]" in script
+
+
+def test_the_label_of_nemo_takes_its_number_from_the_setup():
+    data = json.loads(re.search(r"const DATA = (.*?);\n</script>", PAGE, re.S).group(1))
+    assert round(100 * (1 + data["experiments"][0]["setup"]["errors"]["mass"])) == 85
+    script = (HERE / "flights.js").read_text()
+    assert "100 * (1 + DATA.experiments[0].setup.errors.mass)" in script
+    assert "reads ${share}: the model believes ${share} of the mass" in script
+    assert "85" not in script
+
+
+def test_the_symbols_of_the_two_sums_have_words():
+    """Screens 7 and 9 stand alone: every term has its words, and no other equation."""
+    words = {
+        name: re.findall(r"\\text\{([^}]*)\}", CONTENT["equations"][name]["tex"])
+        for name in ("reality", "knode")
+    }
+    assert words["reality"] == ["real drone", "physics", "missing"]
+    assert words["knode"] == ["physics + learned", "physics", "learned", "real drone"]
+    screens = dict(SCREEN.findall(HTML))
+    visible = re.sub(r"<details.*?</details>", "", screens["knode"], flags=re.S)
+    assert re.findall(r'id="eq-(\w+)"', visible) == ["knode"]
+    assert 'aria-label="KNODE model in motion"' in screens["knode"]
 
 
 def test_terms_have_a_vector():

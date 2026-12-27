@@ -178,6 +178,9 @@ const Flights = (() => {
       { field: "physics", color: "--physics", name: "MO" },
       { field: "learned", color: "--learned", name: "NeMO", dash: true },
     ];
+    // NeMO reads the motion with the mass of the model.
+    const share = `${Math.round(100 * (1 + DATA.experiments[0].setup.errors.mass))}%`;
+    const reads = `reads ${share}: the model believes ${share} of the mass`;
 
     made.player = player(made.view, (t) => {
       const now = picture(film, t), { real } = now.drones;
@@ -198,7 +201,11 @@ const Flights = (() => {
         word(arrow, tip, name, side, { gap: 7, color: COLOR[key] });
       }
       fig.term("").dot(at(real.pos), COLOR.real, 3);
-      Charts.timeChart($("plot-push"), { points: curves.filter((p) => p.t <= now.t + 1e-9), series, unit: "N", title: "Magnitude of the force", window: end, now: end, floor: 6, positive: true, digits: 1, label: "Magnitude of the true push and of the two estimates" });
+      // Somebody will ask why NeMO stays below the push: said at its curve, once the push is full.
+      const full = t > QUIET && size(now.forces.real) > 0.99 * size(PUSH);
+      const note = full ? { field: "learned", from: QUIET + 0.4, color: "--learned", text: reads } : undefined;
+      const says = full ? `. NeMO ${reads}` : "";
+      Charts.timeChart($("plot-push"), { points: curves.filter((p) => p.t <= now.t + 1e-9), series, unit: "N", title: "Magnitude of the force", window: end, now: end, floor: 6, positive: true, digits: 1, note, label: `Magnitude of the true push and of the two estimates${says}` });
       host.dispatchEvent(new CustomEvent("moment", { detail: t > QUIET ? 1 : 0 }));
     });
     new ResizeObserver(() => made.player.again()).observe($("plot-push"));

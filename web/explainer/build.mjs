@@ -78,7 +78,21 @@ const [network] = trained("paper"), [linear] = trained("linear"), [noisy] = trai
 const [reference] = lab.references[talk.setup], each = lab.each_flight[talk.setup].position.paper;
 const ahead = network.horizons.indexOf(2), after = (m) => m.free.model.position[ahead];
 const push = (m, split) => two(m.observer[split].model.force);
+// Paper (arXiv 2504.08156), Table II, MG-1, column "All": the sum of the RMS errors of the four
+// scenarios, for MO and for NeMO with alpha = 50.
+const PAPER_MO_ERROR = 434.9977, PAPER_NEMO_ERROR = 69.1641;
+// Screen 8: the axis of the plot ends where Charts.timeChart puts it, the axis of the strip is fixed.
+const residualPeak = Math.max(...[...talk.residual.true, ...talk.residual.learned].map(Math.abs), 0.1);
+const tenth = 10 ** Math.floor(Math.log10(residualPeak));
+const plotLimit = Number((Math.ceil((residualPeak * 1.1) / tenth) * tenth).toPrecision(2)), stripLimit = 0.001;
 const values = {
+  paper_lower: Math.round(100 * (1 - PAPER_NEMO_ERROR / PAPER_MO_ERROR)).toString(),
+  paper_mo: PAPER_MO_ERROR.toFixed(1),
+  paper_nemo: PAPER_NEMO_ERROR.toFixed(1),
+  plot_limit: String(plotLimit),
+  strip_limit: String(stripLimit),
+  scale_ratio: String(Math.round(plotLimit / stripLimit)),
+  residual_factor: two(talk.residual.missing[0] / talk.residual.left[0]),
   mo_free: observer.mo["tests 1-3"][0].toFixed(2),
   nemo_free: observer.thesis["tests 1-3"][0].toFixed(3),
   removed: Math.floor(100 * (1 - observer.thesis["tests 1-3"][0] / observer.mo["tests 1-3"][0])).toString(),

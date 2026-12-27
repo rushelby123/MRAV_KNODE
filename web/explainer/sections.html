@@ -60,12 +60,12 @@
 <section id="physics-model" class="screen terms">
   <h2>The model</h2>
   <p class="one">This is everything the physics knows.</p>
-  <eq id="ftilde" class="small"></eq>
+  <eq id="ftilde" class="big"></eq>
   <div class="fullbox" data-step="2"><eq id="full" class="star"></eq></div>
   <p class="origin" id="origin" aria-live="polite">Select a term to see it on the drone.</p>
   <figure class="drawing" id="fig-model"></figure>
   <div class="pair aside" data-step="6"><p>What we believe: $@m,\ @J,\ @cf,\ @cd$ and the geometry.</p><p>The tilde marks the model, not an error.</p></div>
-  <div data-step="6"><eq id="turning" class="small"></eq></div>
+  <div data-step="6"><eq id="turning" class="big"></eq></div>
   <details class="notes"><summary>Notes</summary>
     <p>The upper row is an acceleration in the world frame, the lower row an angular acceleration in the body frame. The thrusts follow from the rotor speeds, $@gammai = @cf\lvert @Omega\rvert @Omega$.</p>
     <sources of="ftilde full compact inertia turning"></sources>
@@ -92,10 +92,11 @@
   <h2>The network</h2>
   <p class="one">A small network learns the missing part.</p>
   <eq id="network" class="star"></eq>
-  <figure class="drawing chart"><div class="plot" id="plot-residual"></div></figure>
+  <figure class="drawing chart"><div class="plot" id="plot-residual"></div><div class="plot strip" id="plot-difference"></div></figure>
   <p class="tag">Simulated, test flight {{residual_flight}}, wrong parameters</p>
   <details class="notes"><summary>Notes</summary>
     <p>The curve is the first of the six components: the missing acceleration along the world x axis. On this flight {{missing_linear}} m/s² were missing in the three linear components, and the network leaves {{left_linear}}. In the three angular ones {{missing_angular}} rad/s² were missing, and it leaves {{left_angular}}. Root mean squares, measured from the flight one sample at a time.</p>
+    <p>The strip has a scale {{scale_ratio}} times finer than the plot above: its axis ends at {{strip_limit}} m/s², the other at {{plot_limit}}. In this component the difference is about {{residual_factor}} times smaller than what was missing.</p>
     <p>The network is the one the paper describes, one hidden layer of 64 units for the force and one for the torque, trained here on flights where nobody pushes.</p>
     <p><b>Here a network is not needed.</b> With wrong parameters the missing part is linear in the state and in the thrusts, and a linear fit does as well or better. On the battery of the simulator it is not linear, and there the network is ahead, as long as the flight stays in the range of the training flights.</p>
     <sources of="network split onestep"></sources>
@@ -107,7 +108,6 @@
   <p class="one">Physics plus what we learned.</p>
   <eq id="knode" class="star"></eq>
   <figure class="drawing" id="fig-knode"></figure>
-  <eq id="hybrid" class="small"></eq>
   <p class="tag">Simulated, same flight as before</p>
   <details class="notes"><summary>Notes</summary>
     <p>After {{horizon}} s the KNODE model is {{gap_knode}} from the real drone, the physics model {{gap_physics}}. Over {{windows}} stretches of test flight the medians are {{median_knode}} and {{median_physics}}. In the {{windows_inside}} stretches where speeds and thrusts stay in the range of the training flights, the gap of the KNODE model is at most {{largest_inside}}. Where they leave it, it reaches {{largest_knode}}: a network knows only what it has seen.</p>
@@ -170,14 +170,14 @@
 
 <section id="wrench" class="screen wide coloured">
   <h2>The wrench</h2>
-  <p class="one">The classical observer mistakes model errors for a push. NeMO does not.</p>
+  <p class="one">The classical observer mistakes model errors for pushes. NeMO does not.</p>
   <div class="verdict">
     <div class="moments"><figure class="drawing" id="fig-wrench"></figure></div>
     <div class="scores" data-step="3">
       <p class="mo"><span>MO</span> <b>{{mo_push}} N</b></p>
       <p class="nemo"><span>NeMO</span> <b>{{nemo_push}} N</b> <small>network or linear fit</small></p>
-      <p class="tag">RMS error, simulated</p>
-      <p class="published">Paper's flights and settings, Table II: <span class="mo">435</span> → <span class="nemo">69</span></p>
+      <p class="tag">RMSE, simulated</p>
+      <p class="published">In the paper: total error <b>{{paper_lower}}% lower</b> (Table II, MG-1)</p>
     </div>
     <figure class="drawing chart low"><div class="plot" id="plot-push"></div></figure>
   </div>
@@ -187,6 +187,6 @@
     <p><b>Could MO be set to zero before the push?</b> It helps: without the mean of what it reports before the first push, its error falls to {{mo_zeroed}} N. The rest changes during the flight, and it is still {{zeroed_ratio}} times that of NeMO.</p>
     <p><b>And with noisy sensors?</b> At a gain of 10/s MO is off by {{mo_noisy}} N and NeMO by {{nemo_noisy}}. NeMO still wins, but an observer that always says zero would be off by {{mean_push}} N: at that gain the noise hides pushes of this size.</p>
     <p><b>A limit.</b> NeMO reads 85% of the push, because the model believes 85% of the mass. A push moves the real mass, and no training flight had a push that could show it. That is most of the {{nemo_push}} N. With this strong and steady push the network also adds 0.4 N upwards that a linear fit does not: the thrusts leave the range of its training flights.</p>
-    <p><b>The published result</b> is on the flights and settings of the paper, not comparable with the numbers above. Table II, uncertainty MG-1, MO against NeMO (α = 50): hovering 8.6 and 0.49, free flight 26 and 1.5, hovering with a push 97 and 19, free flight with a push 303 and 48. The column "All", their sum, goes from 435 to 69. The table gives no unit.</p>
+    <p><b>The published result</b> is on the flights and settings of the paper, which differ from the ones on this screen: the numbers cannot be compared. Table II gives RMS errors without a unit, and does not say how force and torque are combined. Uncertainty MG-1, MO against NeMO (α = 50): hovering 8.6 and 0.49, free flight 26 and 1.5, hovering with a push 97 and 19, free flight with a push 303 and 48. The sums of the four scenarios are {{paper_mo}} and {{paper_nemo}}.</p>
   </details>
 </section>

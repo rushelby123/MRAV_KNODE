@@ -24,6 +24,7 @@ STILLS = (
     "paths-knode",
 )
 TALK = json.loads((ROOT / "results" / "talk.json").read_text())
+CONTENT_LABELS = json.loads((HERE / "content.json").read_text())["labels"]
 
 needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
 
@@ -52,6 +53,7 @@ const read = (draw) => {
   return {
     widths: nodes.map((n) => n.attrs["stroke-width"]).filter(Boolean).map(Number),
     groups: nodes.map((n) => n.tag === "g" && n.attrs["data-term"]).filter(Boolean),
+    aria: nodes.map((n) => n.attrs["aria-label"]).filter(Boolean).join(" "),
     words: nodes.filter((n) => n.tag === "span" && n.textContent).map((n) => n.textContent),
     labels: nodes.filter((n) => n.tag === "span").map((n) => [n.innerHTML, n.attrs["data-term"]]),
     // The paths of every term drawn at 1.5 px, as screen points. A term may have several groups.
@@ -224,8 +226,22 @@ def test_gap_labels_come_from_the_data(drawn):
     for key in ("physics", "knode"):
         gap = np.linalg.norm(np.subtract(paths[key][-1], paths["real"][-1]))
         assert paths["gap"][key] == pytest.approx(gap, abs=1e-3)
-        assert drawn["lengths"][key] in drawn["figures"]["paths-knode"]["words"]
-    assert {"1.23 m", "5.6 cm"} <= set(drawn["other"])
+    apart = f"{drawn['lengths']['physics']} apart after {paths['horizon']:g} s"
+    for name in ("paths", "paths-knode"):
+        assert apart in drawn["figures"][name]["words"]
+        assert apart in drawn["figures"][name]["aria"]
+    assert drawn["lengths"]["knode"] in drawn["figures"]["paths-knode"]["words"]
+    assert drawn["lengths"]["knode"] in drawn["figures"]["paths-knode"]["aria"]
+    assert {f"1.23 m apart after {paths['horizon']:g} s", "5.6 cm"} <= set(drawn["other"])
+
+
+@needs_node
+def test_no_length_is_labelled_phi(drawn):
+    """phi is an acceleration: the distance between the drones has no symbol."""
+    for name in ("paths", "paths-knode"):
+        assert not [html for html, _ in drawn["figures"][name]["labels"] if html and "phi" in html]
+        assert "phi" not in drawn["figures"][name]["aria"]
+    assert "@phi" not in CONTENT_LABELS
 
 
 @needs_node

@@ -520,9 +520,10 @@ const Drawing = (() => {
   function paths(host, math, stills, TALK, { knode = false } = {}) {
     const data = TALK.paths;
     const names = knode ? ["real", "physics", "knode"] : ["real", "physics"];
+    const apart = `${distance(data.gap.physics)} apart after ${data.horizon} s`;
     const fig = figure(host, math, stills, knode
-      ? "Paths of the real drone, of the physics model and of the KNODE model from the same start with the same thrusts. The KNODE model ends on the real drone, the physics model far above."
-      : "Paths of the real drone and of the physics model from the same start with the same thrusts. They move apart.");
+      ? `Paths of the real drone, of the physics model and of the KNODE model from the same start with the same thrusts. The KNODE model ends on the real drone, ${distance(data.gap.knode)} from it. The physics model ends far above: the two are ${apart}.`
+      : `Paths of the real drone and of the physics model from the same start with the same thrusts. They move apart: ${apart}.`);
     const name = knode ? "paths-knode" : "paths";
     fig.clear(name);
     const project = view(FIGURES[name].view);
@@ -549,8 +550,10 @@ const Drawing = (() => {
     const gap = fig.term("gap");
     gap.line([ends.real, ends.physics], { color: RESIDUAL });
     const middle = along(ends.real, ends.physics, 0.5);
-    gap.text([middle[0] - 8, middle[1]], "@phi", "w", { gap: 4, color: RESIDUAL });
-    gap.word([middle[0] + 8, middle[1]], distance(data.gap.physics), "e", { gap: 4, color: RESIDUAL });
+    // On two lines where the drawing is too narrow for one.
+    Object.assign(gap.word([middle[0] + 8, middle[1]], apart, "e", { gap: 4, color: RESIDUAL }).style, {
+      whiteSpace: "normal", width: "max-content", maxWidth: "clamp(6.2em, calc((100cqw - 400px) * 100), 20em)", lineHeight: "1.15",
+    });
     // The other names stand outside the drones, each with a thin leader to what it names.
     const leader = (t, from, to, color) => t.line([from, to], { color, dash: "2 4", opacity: 0.8 });
     const real = fig.term("real");

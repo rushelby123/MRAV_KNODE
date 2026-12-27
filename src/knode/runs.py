@@ -54,7 +54,8 @@ CACHE_VERSION = {"hexarotor": 2, "quadrotor": 2}
 FLIGHTS_VERSION = {"hexarotor": 1, "quadrotor": 1}
 # Processes that generate flights.
 FLIGHT_PROCESSES = 3
-# Standard deviation of the sensor noise on [p, v, q, w], as in experiments/battery.py.
+# Standard deviation of the sensor noise on [p, v, q, w], as in experiments/battery.py. Motion
+# capture does much better: with it, flights without noise are the closer case.
 NOISE = np.repeat([0.005, 0.03, 0.002, 0.02], [3, 3, 4, 3])
 VOLTAGE_NOISE = 0.05  # V, as in experiments/battery.py
 # Gain of the wrench observer [1/s], without and with sensor noise: the observer differentiates the
@@ -301,16 +302,17 @@ def recorded_flights(source: str) -> dict:
     return result
 
 
-def add_noise(flights, seed: int) -> list[Flight]:
-    """The same flights seen by noisy sensors: the state and the voltage change."""
+def add_noise(flights, seed: int, level: float = 1.0) -> list[Flight]:
+    """The same flights seen by noisy sensors: the state and the voltage change. `level` is the part
+    of NOISE and VOLTAGE_NOISE that they have."""
     rng, volts = np.random.default_rng([seed, 2]), np.random.default_rng([seed, 4])
     return [
         replace(
             f,
-            state=normalize(f.state + rng.normal(size=f.state.shape) * NOISE),
+            state=normalize(f.state + rng.normal(size=f.state.shape) * (NOISE * level)),
             voltage=None
             if f.voltage is None
-            else f.voltage + volts.normal(size=f.voltage.shape) * VOLTAGE_NOISE,
+            else f.voltage + volts.normal(size=f.voltage.shape) * (VOLTAGE_NOISE * level),
         )
         for f in flights
     ]

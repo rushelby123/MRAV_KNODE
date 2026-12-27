@@ -27,3 +27,5 @@
 - The explanation ends on the two uses of the model: a free run, then the wrench told by MO and NeMO.
 - Independent check of the results: MO set to zero before the push and an observer that always says zero as references, the
   error of every test flight, and the shipped models on new flights (`results/new_flights.md`).
+- Added the training on flights recorded with a simulated motion capture (`results/motion_capture.md`).
+- README: the two uses of the model, the results of the present training, and where the method stops.

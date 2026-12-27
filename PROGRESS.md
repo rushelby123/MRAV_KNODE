@@ -1,6 +1,8 @@
 # Progress of the KNODE lab
 
-Plan: `KNODE_LAB_PLAN.md`. Contracts: `docs/interfaces.md`. Branch: `feature/knode-lab`. Never push.
+Plans: the lab, then the page as a companion to a talk, then the two uses of the model (last section). Contracts:
+`docs/interfaces.md`. The sections down to "Final review" tell the first version of the lab: their numbers are those of the
+first training. The present ones are in `results/`.
 
 | Wave | State |
 |---|---|
@@ -98,9 +100,9 @@ Plan: `KNODE_LAB_PLAN.md`. Contracts: `docs/interfaces.md`. Branch: `feature/kno
 | 3. Long training of the fixed experiments, observers | done, `results/lab.md` |
 | 4. Three tabs, experiment cards, read-only parameters | done |
 | 5. Screens 12 to 14: free run, observer, wrench | done |
-| Stop: the author looks at screens 12 and 14 | waiting |
-| 6. GIF and MP4: free run, then the wrench | |
-| 7. README and final check | |
+| Stop: the author looks at screens 12 and 14 | done, approved |
+| 6. GIF and MP4: free run, then the wrench | open: the README still shows the first version |
+| 7. README and final check | README done, its table is tested against `results/lab.json`; the final check is open |
 
 ### The independent check of step 2
 

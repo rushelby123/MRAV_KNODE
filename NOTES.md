@@ -12,20 +12,23 @@
 
 **Does not work well**
 - On wrong parameters the network adds nothing to least squares. On the quadrotor it beats a linear fit on raw
-  inputs, but least squares with the term `(V u)^2` matches it at 0.5 s and beats it at 2 s
+  inputs, but least squares with the term `(V u)^2` matches it, 0.20 against 0.22 m/s at 2 s
   (`results/known_form.md`). Its merit is finding the form, not the accuracy.
 - The thesis weights do not improve rotation on flights with realistic thrusts, nor the estimate of the torque.
 - With noisy sensors and a gain of 10/s, NeMO beats MO but not an observer that always says zero (hexarotor).
+- Trained on simulated motion-capture recordings, the network predicts worse than on the true state: 8 to 11 cm at 2 s on
+  the hexarotor. The estimate of the wrench hardly changes (`results/motion_capture.md`).
 - Beyond the training flights the network can be behind the linear fit: aggressive maneuver, battery at half or less.
 
 **Not tried**
 - A real drone, or real logs. ROS 2 outside the container. Browsers other than Chrome, and a physical phone.
 - An observer gain chosen for noisy sensors, on validation flights with pushes. A lower one looks better (`results/lab.md`).
 
-**The page as a companion to a talk.** Fourteen screens, from the problem to the lab, each with a sentence, a figure and an
-equation; everything else is in the Notes of the screen. `Present` starts the talk: arrows, space or a remote move on,
-`N` opens the notes, `D` changes theme, Escape leaves. The GIF and the MP4 still have the old colours. On a phone the
-two longest equations scroll sideways, and some screens scroll down. Not tried: a real remote, a projector, a real phone.
+**The page as a companion to a talk.** Fourteen screens and the simulator, from the problem to the wrench. Each has a
+sentence, a figure and an equation; everything else is in the Notes of the screen. `Present` starts the talk: arrows, space
+or a remote move on, `N` opens the notes, `D` changes theme, Escape leaves. The GIF and the MP4 of the README are older: they
+have the first colours of the page, and still show the ghosts next to the estimated push. On a phone the two longest
+equations scroll sideways, and some screens scroll down. Not tried: a real remote, a projector, a real phone.
 
 **Open the page**: open `web/index.html`, or run `uv run knode-lab` to train. Rebuild it with
 `uv run python web/build.py`. After a change to `results/talk.json`
@@ -93,16 +96,25 @@ For Gabriele. The page keeps the symbols of the paper. These points make them ex
 16. In the drawings the thrusts start at the propellers, 6.5 cm above the plane that the paper and the code use for the
     lever arms. The torque of screen 4 is computed with the allocation matrix, not from the drawn heights.
 
-**Paths and residual of the talk** (`experiments/talk.py`). Over 12 windows of 2 s on test flights 1-3, the physics model
-ends 50 cm from the real drone and the thesis network 18 cm, in the median. With an exact residual for the rotation only,
-the network would end at 0.7 cm: what remains is rotation. The true residual is measured on the recording, one step at a
-time. The true parameters are not enough, because the recordings contain the extra `-0.001 gamma`. That term is a torque too, and it matters over 2 s: a model with the true parameters
-ends 54 cm away, so the 50 cm of screen 7 are not the effect of the wrong parameters alone. The notes of that screen say
-so. On test flight 1 the thesis network leaves as much missing angular acceleration as it finds (0.053 rad/s²).
+**Paths and residual of the talk** (`experiments/talk.py`). Over 64 stretches of 1 s of the free test flights with wrong
+parameters, the physics model ends 82 cm from the real drone and the network 0.007 mm, in the median. Screens 7 and 9 show
+the stretch closest to these medians. The first version used the recorded flights of the thesis.
 
 **Noise in the lab**: no sensor model and no EKF. "With sensor noise" adds independent Gaussian errors to the recorded
 state (0.005 m, 0.03 m/s, 0.002 on the quaternion, 0.02 rad/s) and voltage (0.05 V) for training and scoring. The flight
 on screen, the default models and the observer table have no noise.
+
+**Motion capture** (`results/motion_capture.md`, a remark by Gabriele: the recorded state can be very accurate). Between the
+true state and the noisy sensors there is a third case, simulated here: position to 0.2 mm and attitude to 0.1 degrees, the
+velocity as slope of a cubic through 0.1 s of samples after landing, the body rates from the gyroscope. Sizes and smoothing
+were fixed before the first training. The velocity comes out about ten times better than that of the noisy sensors, 3.5 mm/s. The
+body rates have to come from the gyroscope: from the attitude of the cameras they would be off by 0.03 rad/s, more than those
+of the noisy sensors.
+- **For the wrench it is enough.** Without noise in flight NeMO is off by about 0.01 N more than after a training on the true
+  state. With the full noise in flight the training data make no difference, 1.3 N with wrong parameters in every case.
+- **For predictions it is not perfect.** At 2 s the network is off by 8 to 11 cm on the hexarotor, against 0.1 to 1.1 with
+  the true state and 13 to 26 with noisy sensors. The linear fit by 1 to 1.7 cm.
+- Not simulated: hidden markers, wrong calibration, vibration, delays, and the use of the cameras during the flight.
 
 **Observer table** (`results/observer.md`). The first numbers are reproduced within 5% with an Euler step, except two tiny
 cells in free flight: the torque of NeMO (0.0065 against 0.007 N m) and the force with the linear residual (0.0002 N with

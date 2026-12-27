@@ -55,13 +55,12 @@ def training_request(body: dict) -> dict:
             raise Refused(400, f"setup.{part} must be an object of numbers")
     try:
         checked = Setup.from_dict(setup)
-        identity = key(checked)
+        key(checked)  # every number must have its place in the key
     except (ValueError, TypeError) as error:
         raise Refused(400, f"invalid setup: {error}") from error
     except ArithmeticError as error:
         raise Refused(400, "invalid setup: a number is out of range") from error
     return {
-        "key": identity,
         "setup": checked.to_dict(),
         "model": model,
         "seed": seed,
@@ -173,10 +172,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/status" and method == "GET":
             return self._json({"lab": True, "commit": lab.commit, "models": list(MODELS)})
         if path == "/api/model" and method == "GET":
-            setup_key, model = query.get("key", [""])[0], query.get("model", [""])[0]
-            found = lab.store.find(setup_key, model, lab.jobs.latest.get((setup_key, model)))
+            identifier = query.get("hash", [""])[0]
+            if not HASH.fullmatch(identifier):
+                raise Refused(400, "a run is identified by 12 hex digits")
+            found = lab.store.model(identifier)
             if not found:
-                raise Refused(404, "no model for this setup")
+                raise Refused(404, "no such run")
             return self._json(found)
         if path == "/api/train" and method == "POST":
             request = training_request(self._body())

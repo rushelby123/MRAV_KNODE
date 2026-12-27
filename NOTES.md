@@ -138,6 +138,42 @@ time, with the paper network, three seeds and the validation flights only.
   network there: 1.3 cm at 2 s against 11 to 15.
 - **Longer?** On the battery 60,000 steps lower the validation loss by 4% at most and leave the error at 16 cm: 20,000 stay.
 
+## Fixed experiments: the prototype and this training
+
+`results/lab.md`: eight test flights that no choice has looked at, three seeds. The prototype is the NumPy one
+of the plan. Position error in free flight, and force error of the observers with a gain of 100/s.
+
+| | 0.5 s | 1 s | 2 s | no push | with push |
+|---|---|---|---|---|---|
+| **Wrong parameters**, physics / MO, prototype | 20 cm | 83 cm | 3.7 m | 3.87 N | 3.82 N |
+| here | 20 cm | 83 cm | 3.7 m | 3.88 N | 3.86 N |
+| network / NeMO, prototype | 0.1 cm or less | 0.2-0.3 cm | 0.5-1.1 cm | 0.01-0.03 N | 0.15 N |
+| here | 0.09-0.11 cm | 0.32-0.38 cm | 1.1-1.3 cm | 0.013-0.018 N | 0.15 N |
+| **Unknown load**, physics / MO, prototype | 25 cm | 1.0 m | 4.1 m | 5.69 N | 5.62 N |
+| here | 25 cm | 1.0 m | 4.1 m | 5.72 N | 5.69 N |
+| network / NeMO, prototype | below 0.1 cm | 0.1 cm or less | 0.1-0.4 cm | 0.01 N or less | 0.15 N |
+| here | 0.02-0.04 cm | 0.05-0.14 cm | 0.15-0.44 cm | 0.006-0.017 N | 0.14 N |
+| **MG-1**, physics / MO, prototype | 3 cm | 16 cm | 1.4 m | not run | not run |
+| here | 2.7 cm | 16 cm | 1.4 m | 0.53 N | 0.53 N |
+| network / NeMO, prototype | below 0.1 cm | below 0.1 cm | 0.1 cm | not run | not run |
+| here | 0.01 cm | 0.04-0.05 cm | 0.13-0.15 cm | 0.002 N | 0.031 N |
+
+The table is reproduced. The small differences of the observers come from the flights: four of each kind in the
+prototype, all eight here. The strongest push is 2.4 N as a vector; the 1.9 N of the plan is its largest component.
+
+- **The network improves on the physics at 2 s in all four experiments**, by a factor of 50 or more.
+- **On the hexarotor the linear fit is better still**, below 0.01 cm everywhere: what is missing is linear in the state and
+  in the thrusts. The network is there because the paper uses it.
+- **Battery**, NeMO measured here for the first time: MO is off by 2.4 N (2.2 with a push), NeMO by 0.05 N with the network
+  and 0.17 with the linear fit. Predicting 2 s ahead the network is off by 19 to 20 cm, the linear fit by 87.
+- **Sensor noise**, gain 10/s. With wrong parameters and a push MO is off by 4.0 N and NeMO by 1.3, as in the prototype. On
+  MG-1 NeMO hardly wins, 1.45 N against 1.54: the noise covers the error of that model. The page says that what is left
+  is mostly noise.
+- **A limit of both observers: the mass.** A push moves the real mass, and the observer reads that motion with the mass of
+  the model, so it reports the push times believed mass over real mass: 85% of it with wrong parameters, 88% with the unknown
+  load, 97.5% with MG-1. The same holds for the torque and the inertia. No model learned on flights without pushes can
+  correct it. It is why the error with a push stays at 0.15 N; the page says it, and a test measures it.
+
 ## Way of working
 
 - Derived from the author's earlier Python libraries: `src/<package>`, `tests/`, `docs/`, `examples/`,

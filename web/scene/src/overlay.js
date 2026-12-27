@@ -51,7 +51,9 @@ const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 export function formatGap(metres) {
   const cm = metres * 100;
+  if (cm >= 1000) return `${Math.round(metres)} m`;
   if (cm >= 100) return `${metres.toFixed(2)} m`;
+  if (cm < 0.1) return "under 1 mm";
   return cm < 10 ? `${cm.toFixed(1)} cm` : `${Math.round(cm)} cm`;
 }
 
@@ -97,14 +99,27 @@ function dot(ctx, p, color, radius) {
   ctx.stroke();
 }
 
-// Name tags in one row above the drones, pushed apart, each tied to its drone by a leader line.
-// The row never overlaps itself, even when the drones coincide.
-function nameTags(ctx, panel, entries, fontSize, minY) {
+// Drones close together on screen share a group; each group gets its own tags.
+function groups(entries) {
+  const found = [];
+  for (const entry of entries) {
+    const near = found.filter((g) => g.some(({ at }) => Math.hypot(at.x - entry.at.x, at.y - entry.at.y) < Math.max(56, 0.7 * at.scale)));
+    const joined = [entry, ...near.flat()];
+    for (const g of near) found.splice(found.indexOf(g), 1);
+    found.push(entries.filter((e) => joined.includes(e)));
+  }
+  return found.sort((a, b) => a[0].at.y - b[0].at.y);
+}
+
+// Name tags in rows above a group of drones, or below it, pushed apart, each tied to its drone by a
+// leader line. The rows never overlap themselves, even when the drones coincide.
+function nameTags(ctx, panel, entries, fontSize, minY, below = false) {
+  entries = entries.filter((e) => e.words); // a drone without a name gets no tag
   if (!entries.length) return;
   ctx.font = `600 ${fontSize}px ${FONT}`;
   const h = fontSize + 10;
   const tags = entries
-    .map(({ drone, at }) => ({ drone, at, w: ctx.measureText(drone.label).width + 26 }))
+    .map(({ drone, at, words }) => ({ drone, at, words, w: ctx.measureText(words).width + 26 }))
     // Drones closer than a few pixels keep the order they were given in, so tags do not swap.
     .sort((a, b) => (Math.abs(a.at.x - b.at.x) < 4 ? 0 : a.at.x - b.at.x));
   const gap = 8;
@@ -118,26 +133,66 @@ function nameTags(ctx, panel, entries, fontSize, minY) {
     rows.at(-1).push(t);
     used += t.w + gap;
   }
-  const top = Math.min(...tags.map((t) => t.at.y - (panel.tagHeight || 0.34) * t.at.scale));
-  const y0 = Math.max(panel.y + minY, top - rows.length * (h + 6));
+  const reach = (t) => (panel.tagHeight || 0.34) * t.at.scale;
+  const y0 = below
+    ? Math.min(Math.max(...tags.map((t) => t.at.y + 0.8 * reach(t))) + 6, panel.y + panel.h - rows.length * (h + 6) - 4)
+    : Math.max(panel.y + minY, Math.min(...tags.map((t) => t.at.y - reach(t))) - rows.length * (h + 6));
   rows.forEach((row, r) => {
     const total = row.reduce((s, t) => s + t.w + gap, -gap);
     const centre = row.reduce((s, t) => s + t.at.x, 0) / row.length;
     let x = Math.min(Math.max(centre - total / 2, panel.x + 8), panel.x + panel.w - 8 - total);
     const y = y0 + r * (h + 6);
     for (const t of row) {
-      line(ctx, { x: x + t.w / 2, y: y + h }, t.at, t.drone.color, 1.5, t.drone.ghost ? [4, 3] : []);
-      pill(ctx, x, y, t.w, h, t.drone.ghost ? "rgba(255,255,255,0.93)" : t.drone.color, t.drone.color);
-      if (t.drone.ghost) {
-        ctx.beginPath();
-        ctx.arc(x + 11, y + h / 2, 4, 0, 2 * Math.PI);
-        ctx.fillStyle = t.drone.color;
-        ctx.fill();
-      }
-      text(ctx, t.drone.label, x + (t.drone.ghost ? 19 : 13), y + h / 2 + 0.5, { size: fontSize, weight: 600, color: t.drone.ghost ? "#14181d" : "#fff" });
+      line(ctx, { x: x + t.w / 2, y: below ? y : y + h }, t.at, t.drone.color, 1.5, t.drone.ghost ? [4, 3] : []);
+      tag(ctx, x, y, h, t, fontSize);
       x += t.w + gap;
     }
   });
+}
+
+function tag(ctx, x, y, h, { drone, words, w }, fontSize) {
+  pill(ctx, x, y, w, h, drone.ghost ? "rgba(255,255,255,0.93)" : drone.color, drone.color);
+  if (drone.ghost) {
+    ctx.beginPath();
+    ctx.arc(x + 11, y + h / 2, 4, 0, 2 * Math.PI);
+    ctx.fillStyle = drone.color;
+    ctx.fill();
+  }
+  text(ctx, words, x + (drone.ghost ? 19 : 13), y + h / 2 + 0.5, { size: fontSize, weight: 600, color: drone.ghost ? "#14181d" : "#fff" });
+}
+
+// A drone that left the picture: its tag stays at the edge where it went, with an arrow.
+function awayTag(ctx, panel, from, { drone, at, gap }, fontSize, minY) {
+  const h = fontSize + 10;
+  const words = `${drone.label}: ${formatGap(gap)} away`;
+  ctx.font = `600 ${fontSize}px ${FONT}`;
+  const w = ctx.measureText(words).width + 26;
+  const dx = at.x - from.x, dy = at.y - from.y;
+  // Where the line from the real drone meets the edge, a little inside.
+  const box = { left: panel.x + 14, right: panel.x + panel.w - 14, top: panel.y + minY + 4, bottom: panel.y + panel.h - 14 };
+  const t = Math.min(dx > 0 ? (box.right - from.x) / dx : dx < 0 ? (box.left - from.x) / dx : Infinity,
+    dy > 0 ? (box.bottom - from.y) / dy : dy < 0 ? (box.top - from.y) / dy : Infinity);
+  const tip = { x: from.x + t * dx, y: from.y + t * dy };
+  const a = Math.atan2(dy, dx);
+  ctx.beginPath();
+  ctx.moveTo(tip.x, tip.y);
+  for (const s of [2.65, -2.65]) ctx.lineTo(tip.x + 13 * Math.cos(a + s), tip.y + 13 * Math.sin(a + s));
+  ctx.closePath();
+  ctx.fillStyle = drone.color;
+  ctx.fill();
+  const x = Math.min(Math.max(tip.x + 14, panel.x + 8), panel.x + panel.w - 8 - w);
+  const y = Math.min(Math.max(tip.y - h / 2 - 12 * Math.sin(a), panel.y + minY), panel.y + panel.h - h - 8);
+  tag(ctx, x, y, h, { drone, words, w }, fontSize);
+}
+
+// The distance written on the line that joins two drones, when the line is long enough.
+function gapLabel(ctx, a, b, drone, gap, fontSize) {
+  const label = formatGap(gap);
+  ctx.font = `700 ${fontSize + 3}px ${FONT}`;
+  const w = ctx.measureText(label).width + 16, h = fontSize + 13;
+  const [x, y] = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+  pill(ctx, x - w / 2, y - h / 2, w, h, "rgba(255,255,255,0.95)", drone.color);
+  text(ctx, label, x, y + 0.5, { size: fontSize + 3, weight: 700, align: "center" });
 }
 
 // Height of the real drone, beside the plumb line down to its ground mark.
@@ -201,7 +256,7 @@ function wrenchPanel(ctx, size, drones, wrenches, scale) {
   return h + (narrow ? 8 : 12);
 }
 
-export function drawOverlay(ctx, { panels, real, drones, wrenches, meter, size, dt, scale, gapBox, wrenchBox }) {
+export function drawOverlay(ctx, { panels, real, drones, wrenches, meter, size, dt, scale, gapBox, wrenchBox, gapLabels }) {
   ctx.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
   ctx.clearRect(0, 0, size.width, size.height);
   if (!real) return;
@@ -221,13 +276,19 @@ export function drawOverlay(ctx, { panels, real, drones, wrenches, meter, size, 
     ctx.beginPath();
     ctx.rect(panel.x, panel.y, panel.w, panel.h);
     ctx.clip();
-    const entries = [];
+    const entries = [], away = [], labels = [];
     const realAt = panel.project(real.state.pos);
+    const minY = panel.y < reserved ? reserved : 10;
     for (const drone of panel.drones) {
       const at = panel.project(drone.state.pos);
       if (!at) continue;
-      entries.push({ drone, at });
-      if (drone === real || !realAt) continue;
+      const gap = distance(drone.state.pos, real.state.pos);
+      const inside = at.x > panel.x && at.x < panel.x + panel.w && at.y > panel.y && at.y < panel.y + panel.h;
+      const entry = { drone, at, gap, words: drone.label };
+      if (drone === real || !realAt) {
+        entries.push(entry);
+        continue;
+      }
       if (panel.side) {
         // The real drone is not in this panel: mark where it is.
         ctx.beginPath();
@@ -241,12 +302,25 @@ export function drawOverlay(ctx, { panels, real, drones, wrenches, meter, size, 
       }
       line(ctx, realAt, at, "#fff", 5);
       line(ctx, realAt, at, drone.color, 2.5);
+      if (!inside && !panel.side) away.push(entry);
+      else {
+        // On the line if there is room for it, otherwise beside the name.
+        if (gapLabels && !panel.side) {
+          if (Math.hypot(at.x - realAt.x, at.y - realAt.y) > 110) labels.push(entry);
+          else entry.words = `${drone.label}: ${formatGap(gap)}`;
+        }
+        entries.push(entry);
+      }
     }
-    if (panel.drones.includes(real)) heightTag(ctx, panel, real.state.pos);
+    // With arrows, their names need the room of the height.
+    if (panel.drones.includes(real) && !wrenches.size) heightTag(ctx, panel, real.state.pos);
     if (wrenches.size && panel.drones.includes(real)) drawWrench(ctx, panel.project, real, drones, wrenches, scale);
     // Centre of mass of each drone: the two ends of the gap.
     for (const { drone, at } of [...entries].reverse()) dot(ctx, at, drone.color, drone === real ? 5 : 4);
-    nameTags(ctx, panel, entries, fontSize, panel.y < reserved ? reserved : 10);
+    // The highest group has its names above, the others below: the drones stay visible.
+    groups(entries).forEach((group, i, all) => nameTags(ctx, panel, group, fontSize, minY, i > 0 && all.length > 1));
+    for (const entry of labels) gapLabel(ctx, realAt, entry.at, entry.drone, entry.gap, fontSize);
+    for (const entry of away) awayTag(ctx, panel, realAt, entry, fontSize, minY);
     if (panel.side && panel.drones[0] !== real) {
       const label = `${formatGap(distance(panel.drones[0].state.pos, real.state.pos))} from real`;
       ctx.font = `700 ${fontSize + 1}px ${FONT}`;

@@ -9,18 +9,23 @@ const DEFAULT_ROTORS = { hexarotor: 6, quadrotor: 4 };
 
 function create(container, options = {}) {
   // wrenchScale: newtons per metre of arrow. ghostsWithWrench: see setGhostsWithWrench.
-  const opts = { platform: "hexarotor", view: "overlay", simple: false, wrenchScale: 5, ghostsWithWrench: false, gapPanel: true, wrenchPanel: true, cameraZoom: 1, cameraSway: true, cameraLookBelow: undefined, ...options };
+  // look: "field", or "studio" for a light grey drone on the background of the page, without the
+  // field; overlay: false leaves labels and arrows to the page, which places them with project().
+  const opts = { platform: "hexarotor", view: "overlay", simple: false, look: "field", overlay: true, gapLabels: false, wrenchScale: 5, ghostsWithWrench: false, gapPanel: true, wrenchPanel: true, cameraZoom: 1, cameraSway: true, cameraLookBelow: undefined, cameraAzimuth: undefined, cameraElevation: undefined, ...options };
   const drones = new Map();
   const wrenches = new Map();
   const camera = new Camera();
   camera.sway = !!opts.cameraSway;
   if (opts.cameraLookBelow !== undefined) camera.lookBelow = opts.cameraLookBelow;
+  if (opts.cameraAzimuth !== undefined) camera.azimuth = opts.cameraAzimuth;
+  if (opts.cameraElevation !== undefined) camera.elevation = opts.cameraElevation;
   const meter = new GapMeter();
   let webgl = null;
   let size = { width: 1, height: 1, dpr: 1 };
   let lastTime = null;
   let framing = null;
   let disposed = false;
+  let projector = null;
 
   if (getComputedStyle(container).position === "static") container.style.position = "relative";
   const layer = (z) => {
@@ -88,6 +93,23 @@ function create(container, options = {}) {
       meter.reset();
     },
 
+    // Stand still where all these points are in view, with `margin` metres around them; null
+    // follows the real drone again.
+    frame(points, margin) {
+      camera.frame(points, margin);
+    },
+
+    // Write the distance on the line from each ghost to the real drone.
+    setGapLabels(show) {
+      opts.gapLabels = !!show;
+    },
+
+    // World point -> CSS pixels of the container {x, y, scale: pixels per metre there}, as last
+    // rendered. With one panel only.
+    project(point) {
+      return projector ? projector(point) : null;
+    },
+
     setPlatform(name) {
       if (!(name in DEFAULT_ROTORS) || name === opts.platform) return;
       opts.platform = name;
@@ -137,9 +159,11 @@ function create(container, options = {}) {
         p.tagHeight = 0.34 * camera.zoom; // m above the drone
       }
 
+      projector = panels[0]?.project || null;
+
       if (webgl) webgl.render(panels, camera, time);
-      else drawSimple(flat.getContext("2d"), panels, size, opts.platform);
-      drawOverlay(overlay.getContext("2d"), { panels, real, drones, wrenches, meter, size, dt, scale: opts.wrenchScale, gapBox: opts.gapPanel, wrenchBox: opts.wrenchPanel });
+      else drawSimple(flat.getContext("2d"), panels, size, opts.platform, opts.look);
+      if (opts.overlay) drawOverlay(overlay.getContext("2d"), { panels, real, drones, wrenches, meter, size, dt, scale: opts.wrenchScale, gapBox: opts.gapPanel, wrenchBox: opts.wrenchPanel, gapLabels: opts.gapLabels });
 
       // Where the real drone is on screen, as a fraction of its panel (for the checks).
       const panel = real && panels.find((p) => p.drones.includes(real));
@@ -169,6 +193,7 @@ function create(container, options = {}) {
       try {
         webgl = new WebGLView(container, {
           quality: opts.quality, // undefined: automatic
+          look: opts.look,
           onGiveUp: () => api.setSimple(true),
         });
         webgl.setDrones(drones, opts.platform);

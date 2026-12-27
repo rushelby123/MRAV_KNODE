@@ -24,7 +24,6 @@ class Busy(Exception):
 class Job:
     def __init__(self, request: dict, env: dict | None):
         self.id = secrets.token_hex(6)
-        self.key, self.model = request["key"], request["model"]
         self.state, self.progress, self.hash, self.error = "running", {}, None, None
         self.stopping = False
         self._timer = None
@@ -37,7 +36,7 @@ class Job:
             env={**os.environ, **(env or {})},
             start_new_session=True,  # Ctrl-C reaches the server only, which then stops the job
         )
-        self._write(json.dumps({k: v for k, v in request.items() if k != "key"}))
+        self._write(json.dumps(request))
 
     def _write(self, line: str) -> None:
         try:
@@ -70,7 +69,7 @@ class Job:
             except (AttributeError, OSError):
                 self._process.kill()
 
-    def follow(self, on_done) -> None:
+    def follow(self) -> None:
         """Read the messages until the process ends, then set the final state."""
         done = error = None
         for line in self._process.stdout:
@@ -93,7 +92,6 @@ class Job:
             self._timer.cancel()
         if done:
             self.hash = done["hash"]
-            on_done(self)
             self.state = "stopped" if self.stopping and done["stopped"] else "done"
         elif self.stopping:
             self.state = "stopped"
@@ -119,7 +117,6 @@ class Job:
 class Jobs:
     def __init__(self, env: dict | None = None, grace: float = STOP_GRACE):
         self.env, self.grace = env, grace
-        self.latest = {}  # (setup key, model) -> hash of the last finished job
         self._jobs, self._current, self._thread = {}, None, None
         self._lock = threading.Lock()
         self._closed = False
@@ -132,12 +129,9 @@ class Jobs:
                 raise Busy("a job is already running")
             job = self._current = Job(request, self.env)
             self._jobs[job.id] = job
-            self._thread = threading.Thread(target=job.follow, args=(self._done,), daemon=True)
+            self._thread = threading.Thread(target=job.follow, daemon=True)
             self._thread.start()
             return job
-
-    def _done(self, job: Job) -> None:
-        self.latest[(job.key, job.model)] = job.hash
 
     def get(self, identifier: str) -> Job | None:
         return self._jobs.get(identifier)

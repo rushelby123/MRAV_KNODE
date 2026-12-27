@@ -354,8 +354,9 @@ def test_the_page_finds_the_shipped_quadrotor_models_by_key():
     assert all(m["lag"]["tau"] == pytest.approx(0.03, rel=0.2) for m in lagged)
     for m in shipped:
         assert m["key"] == key(m["setup"]) and m["setup"]["effects"]["battery"] == 1
-    presets = build.quadrotor_presets(build.models())
-    assert key(presets["battery"]) == plain[0]["key"] and key(presets["lag"]) == lagged[0]["key"]
+    setups = {e["id"]: e["setup"] for e in [*build.experiments(), *build.starts(build.models())]}
+    assert key(setups["quadrotor-battery"]) == plain[0]["key"]
+    assert key(setups["quadrotor-lag"]) == lagged[0]["key"]
     # The page's own key, with another charge on the slider, is the key of the stored model.
     code = (
         "const Lab = require('./web/lab.js');"

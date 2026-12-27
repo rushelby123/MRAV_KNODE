@@ -126,14 +126,13 @@ One JSON file per model, read by the page and by Python. Output is always the re
 - Networks are trained on uncorrelated inputs (PCA whitening). The change of coordinates is folded into the
   first `W`: a reader of the file does not need to know.
 
-**Models shipped with the static page**: `web/models/<preset>.<model>.json`, for example
-`MG-1.linear.json`, `MG-1.linear+network.json`, `MG-1.paper.json`, `MG-1.thesis.json`, and
-`quadrotor-battery.*.json`. `web/build.py` inlines all of them; the page finds a model by `key` and `model`.
-They are written by `experiments/export_models.py`. Round weights to 7 significant digits.
+**Models shipped with the static page**: `web/models/<preset>.<model>.json`, and `<preset>.<model>.noisy.json`
+for the fixed experiments trained with sensor noise. `web/build.py` inlines all of them; the page finds a model
+by `key`, `model` and `data.noise`. They are written by `experiments/export_models.py`, first seed only. Round
+weights to 7 significant digits.
 
 Extra keys: `thrust_range`, `validation`, `stopped`, `version`. `on_progress` also reports the phases
-`flights` and `lag`, with `step`, `steps`, `elapsed` and no losses. Models trained with noise are only in `results/`, because
-they would share key and model name with the clean ones. `train` also accepts `runs_dir`, `config`, `force`.
+`flights` and `lag`, with `step`, `steps`, `elapsed` and no losses. `train` also accepts `runs_dir`, `config`, `force`.
 
 ## 4. Python API
 
@@ -170,15 +169,17 @@ errors are `{"error": "..."}` with a 4xx or 5xx status.
 |---|---|
 | `GET /` | the page |
 | `GET /api/status` | `{"lab": true, "commit": "...", "models": ["linear", "linear+network", "paper"]}` |
-| `GET /api/model?key=K&model=M` | exported model, or 404 |
+| `GET /api/model?hash=H` | exported model of a run, or 404 |
 | `POST /api/train` `{"setup", "model", "seed", "noise"}` | `{"job": "id"}`; one job at a time, otherwise 409 |
 | `GET /api/jobs/<id>` | `{"state": "running" / "done" / "stopped" / "failed", "progress": {}, "hash", "error"}` |
 | `POST /api/jobs/<id>/stop` | same as above |
-| `GET /api/runs` | list of `{"hash", "name", "setup", "model", "seed", "seconds", "metrics", "commit", "noise"}` |
+| `GET /api/runs` | list of `{"hash", "name", "setup", "model", "seed", "seconds", "metrics", "commit", "noise", "version"}` |
 | `PATCH /api/runs/<hash>` `{"name"}` | the run |
 | `GET /api/runs.csv`, `/api/runs.json` `?hash=a&hash=b` | export |
 
-The page polls the job twice per second.
+The page polls the job twice per second. It trains a linear fit before any other model of a setup, so that
+every comparison has one. Runs of an older `version` stay in the list, marked, and are never picked by themselves.
+A setup that the autopilot cannot fly fails with a sentence for the reader.
 
 ## 6. Scene
 
@@ -195,13 +196,22 @@ scene.render(timeSeconds);  scene.resize();  scene.dispose();
 scene.mode;                                     // "webgl" or "simple"
 ```
 
-Options of `create`, all optional: `ghostsWithWrench` (false), `wrenchScale` (N per metre of arrow,
-default 5), `quality` (0..3, automatic if missing). `scene.setGhostsWithWrench(bool)`: in overlay view the
-ghosts are hidden while a wrench is drawn, unless this is on. `gapPanel` and `wrenchPanel` (true) show the two
-boxes with numbers, also `setGapPanel(bool)` and `setWrenchPanel(bool)`; the page hides the first, because it shows
-averaged distances of its own. `cameraZoom`, `cameraSway`, `cameraLookBelow` adjust the camera for videos.
-`scene.info()` reports renderer, quality, frame rate and `real`, the position of the drone as a fraction of
-its panel.
+Options of `create`, all optional: `look` (`"field"`, or `"studio"`: a light grey drone on the background of the
+page, without the field), `overlay` (true; false leaves labels and arrows to the page, which places them with
+`project`), `ghostsWithWrench` (false), `wrenchScale` (N per metre of arrow, default 5), `quality` (0..3,
+automatic if missing), `gapPanel` and `wrenchPanel` (true: the two boxes with numbers, hidden by the page, which
+shows its own). `cameraZoom`, `cameraSway`, `cameraLookBelow`, and `cameraAzimuth` and `cameraElevation` in radians
+(from the drone to the camera), adjust the camera.
+
+```js
+scene.frame(points, margin);      // stand still where all the points are in view; null follows the drone again
+scene.setGapLabels(true);         // write the distance on the line from each ghost to the real drone
+scene.project([x, y, z]);         // CSS pixels {x, y, scale} of a world point, as last rendered
+scene.setGhostsWithWrench(bool);  // in overlay view ghosts are hidden while a wrench is drawn, unless this is on
+scene.info();                     // renderer, quality, frame rate, position of the drone in its panel
+```
+
+A ghost that leaves the picture keeps its name at the edge, with an arrow and its distance.
 
 World axes: x forward, y left, z up, metres, ground at z = 0. Without WebGL it falls back to `simple`,
 with the same interface. The scene never computes physics.
@@ -222,6 +232,8 @@ scene.setWrench("physics", { force, torque });   // estimated by the observer wi
 scene.setWrench("learned", { force, torque });   // estimated with the learned residual
 scene.setWrench("real", null);                   // hide
 ```
+
+A wrench may carry a `name` ("Push", "MO", "NeMO"), written at the tip of its force.
 
 Force is a straight arrow from the center of mass, torque a curved arrow around its axis. Both use the
 colour of their source; the true one is solid and thicker, the estimates are thinner and drawn beside

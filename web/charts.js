@@ -88,12 +88,13 @@ const Charts = (() => {
     }
   }
 
-  // Error against prediction horizon, logarithmic scale.
-  function errorChart(box, { horizons, series, unit }) {
+  // Error against prediction horizon, logarithmic scale. What is below `least` is drawn there: the
+  // reader is told that it is smaller, not how much.
+  function errorChart(box, { horizons, series, unit, least = 0 }) {
     const [svg, w, h] = svgIn(box, `Error against prediction horizon, ${unit}`);
     const tip = tooltip(box);
     const L = 60, R = w < 460 ? 132 : 158, T = 28, B = 42;
-    const values = series.flatMap((s) => s.values).filter((v) => v > 0);
+    const values = series.flatMap((s) => s.values).filter((v) => v > 0).map((v) => Math.max(v, least));
     if (!values.length) return;
     const lo = Math.floor(Math.log10(Math.min(...values))), hi = Math.ceil(Math.log10(Math.max(...values)) + 1e-9);
     const top = Math.max(hi, lo + 1);
@@ -102,7 +103,7 @@ const Charts = (() => {
     const skip = Math.ceil((top - lo) / 6);
     for (let d = lo; d <= top; d += skip) {
       el(svg, "line", { x1: L, x2: w - R, y1: sy(10 ** d), y2: sy(10 ** d), class: "grid" });
-      el(svg, "text", { x: L - 7, y: sy(10 ** d) + 4, "text-anchor": "end" }, d >= -3 ? String(Number((10 ** d).toPrecision(1))) : `1e${d}`);
+      el(svg, "text", { x: L - 7, y: sy(10 ** d) + 4, "text-anchor": "end" }, (10 ** d <= least * 1.001 ? "≤ " : "") + (d >= -3 ? String(Number((10 ** d).toPrecision(1))) : `1e${d}`));
     }
     el(svg, "text", { x: 0, y: 13 }, `${unit} (log scale)`);
     horizons.forEach((hz, i) => el(svg, "text", { x: sx(i), y: h - B + 18, "text-anchor": "middle" }, `${hz} s`));
@@ -125,15 +126,16 @@ const Charts = (() => {
       horizons.forEach((_, k) => { if (Math.abs(sx(k) - px) < Math.abs(sx(i) - px)) i = k; });
       cursor.setAttribute("x1", sx(i));
       cursor.setAttribute("x2", sx(i));
-      fillTip(tip, `Horizon ${horizons[i]} s`, series.map((s) => [s.color, `${sig(s.values[i])} ${unit}`, s.name]));
+      fillTip(tip, `Horizon ${horizons[i]} s`, series.map((s) => [s.color, `${s.values[i] < least ? `< ${sig(least)}` : sig(s.values[i])} ${unit}`, s.name]));
       tip.style.left = at > 0.5 ? "auto" : `${at * 100}%`;
       tip.style.right = at > 0.5 ? `${(1 - at) * 100}%` : "auto";
     });
     if (box.hover !== undefined && box.hover !== null) box.hoverHandler(box.hover);
   }
 
-  // True and learned residual over the last `window` seconds; the right edge is the current instant.
-  function timeChart(box, { points, series, unit, window: span, now, floor = unit === "N" ? 0.5 : 0.1, label = `Missing wrench over time, ${unit}` }) {
+  // Curves over the last `window` seconds; the right edge is the current instant. `positive`: the
+  // axis starts from zero, for quantities without a sign.
+  function timeChart(box, { points, series, unit, window: span, now, floor = unit === "N" ? 0.5 : 0.1, positive = false, digits = 3, label = `Missing wrench over time, ${unit}` }) {
     const [svg, w, h] = svgIn(box, label);
     const tip = tooltip(box);
     const L = 50, R = w < 460 ? 84 : 118, T = 28, B = 42;
@@ -143,13 +145,15 @@ const Charts = (() => {
     const step = 10 ** Math.floor(Math.log10(peak));
     const limit = Math.ceil((peak * 1.1) / step) * step;
     const sx = (t) => L + ((t - x0) / span) * (w - L - R);
-    const sy = (v) => T + ((limit - v) / (2 * limit)) * (h - T - B);
-    for (const v of [-limit, -limit / 2, 0, limit / 2, limit]) {
+    const low = positive ? 0 : -limit;
+    const sy = (v) => T + ((limit - v) / (limit - low)) * (h - T - B);
+    for (const v of positive ? [0, limit / 2, limit] : [-limit, -limit / 2, 0, limit / 2, limit]) {
       el(svg, "line", { x1: L, x2: w - R, y1: sy(v), y2: sy(v), class: v === 0 ? "zero" : "grid" });
       el(svg, "text", { x: L - 7, y: sy(v) + 4, "text-anchor": "end" }, sig(v));
     }
     el(svg, "text", { x: 0, y: 13 }, unit);
-    for (let t = Math.ceil(x0 / 2) * 2; t <= x0 + span; t += 2) el(svg, "text", { x: sx(t), y: h - B + 18, "text-anchor": "middle" }, String(t));
+    const every = span <= 3 ? 0.5 : 2;
+    for (let t = Math.ceil(x0 / every) * every; t <= x0 + span + 1e-9; t += every) el(svg, "text", { x: sx(t), y: h - B + 18, "text-anchor": "middle" }, String(t));
     el(svg, "text", { x: (L + w - R) / 2, y: h - 4, "text-anchor": "middle" }, "Time (s)");
     if (!points.length) return;
     const ends = [];
@@ -175,7 +179,7 @@ const Charts = (() => {
       cursor.setAttribute("visibility", "visible");
       cursor.setAttribute("x1", sx(best.t));
       cursor.setAttribute("x2", sx(best.t));
-      fillTip(tip, `t = ${best.t.toFixed(2)} s`, series.filter((s) => Number.isFinite(best[s.field])).map((s) => [s.color, `${best[s.field].toFixed(3)} ${unit}`, s.name]));
+      fillTip(tip, `t = ${best.t.toFixed(2)} s`, series.filter((s) => Number.isFinite(best[s.field])).map((s) => [s.color, `${best[s.field].toFixed(digits)} ${unit}`, s.name]));
       tip.style.left = at > 0.5 ? "auto" : `${at * 100}%`;
       tip.style.right = at > 0.5 ? `${(1 - at) * 100}%` : "auto";
     });

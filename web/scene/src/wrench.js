@@ -47,6 +47,24 @@ function arrow(ctx, points, color, width) {
   }
 }
 
+// The name of an arrow, beyond its tip, kept on one side of the others.
+function nameTip(ctx, from, tip, words, color) {
+  const a = Math.atan2(tip.y - from.y, tip.x - from.x);
+  ctx.font = "700 15px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+  const half = ctx.measureText(words).width / 2;
+  const x = tip.x + (12 + half) * Math.cos(a), y = tip.y + 17 * Math.sin(a);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineWidth = 4;
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "#fff";
+  ctx.strokeText(words, x, y);
+  ctx.fillStyle = color;
+  ctx.fillText(words, x, y);
+  ctx.textAlign = "left";
+}
+
+// A wrench may carry a `name`, written beside its force.
 export function drawWrench(ctx, project, real, drones, wrenches, scale) {
   const { pos, quat } = real.state;
   const com = project(pos);
@@ -63,6 +81,7 @@ export function drawWrench(ctx, project, real, drones, wrenches, scale) {
   const truthTip = truth && norm(truth.force) >= MIN_FORCE && project(add(rotate(quat, truth.force.map((f) => f / scale))));
   const side = truthTip && sideways(truthTip);
 
+  const names = [];
   for (const key of keys) {
     const { force, torque } = wrenches.get(key);
     const color = wrenchColor(drones, key);
@@ -90,6 +109,16 @@ export function drawWrench(ctx, project, real, drones, wrenches, scale) {
       const s = side || sideways(tip);
       const shift = (p) => ({ x: p.x + s.x * offset, y: p.y + s.y * offset });
       arrow(ctx, [shift(com), shift(tip)], color, width);
+      const { name } = wrenches.get(key);
+      if (name) names.push([shift(com), shift(tip), name, color]);
     }
+  }
+  // Names closer than a line of text are pushed apart, in the order they were drawn.
+  const placed = [];
+  for (const [from, tip, name, color] of names) {
+    const at = { ...tip };
+    for (const other of placed) if (Math.abs(other.x - at.x) < 60 && Math.abs(other.y - at.y) < 19) at.y = other.y + (at.y < other.y ? -19 : 19);
+    placed.push(at);
+    nameTip(ctx, from, at, name, color);
   }
 }

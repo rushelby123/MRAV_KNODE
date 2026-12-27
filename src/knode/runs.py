@@ -178,7 +178,11 @@ def _fly(effects: Setup, maneuver, seed: int, pushed: bool, seconds: float) -> F
             fine = flight.state[:, 2].min() > 0.1
         if fine:
             return flight
-    raise RuntimeError(f"no usable flight (seed {seed}, effects {effects})")
+    # Shown to the reader of the page.
+    raise RuntimeError(
+        "this setup cannot be flown: in 20 attempts the autopilot could not keep the real drone "
+        "in the air within the limits of its rotors. Try weaker extra dynamics."
+    )
 
 
 def _die_with_parent() -> None:

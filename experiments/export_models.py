@@ -7,9 +7,10 @@
     uv run python experiments/export_models.py --platform quadrotor   # one platform only
     uv run python experiments/export_models.py --tables        # write lab.md again from lab.json
 
-Writes results/lab.json, results/lab.md and web/models/<preset>.<model>.json. The page gets the
-first seed of every model trained without noise, and the thesis network for MG-1, scored on the
-same test flights as the others. Runs that are not repeated keep their place in lab.json.
+Writes results/lab.json, results/lab.md and web/models/<preset>.<model>.json, with .noisy.json for
+the models trained with sensor noise. The page gets the first seed of every model, and the thesis
+network for MG-1, scored on the same test flights as the others. Runs that are not repeated keep
+their place in lab.json.
 """
 
 from __future__ import annotations
@@ -84,7 +85,8 @@ def rounded(value):
 
 def write_web_model(name: str, exported: dict) -> None:
     model = exported | {k: rounded(exported[k]) for k in ("linear", "nets")}
-    path = ROOT / "web" / "models" / f"{name}.{model['model']}.json"
+    noisy = ".noisy" if model["data"]["noise"] else ""
+    path = ROOT / "web" / "models" / f"{name}.{model['model']}{noisy}.json"
     path.parent.mkdir(exist_ok=True)
     path.write_text(json.dumps(model, separators=(",", ":")) + "\n")
 
@@ -111,7 +113,7 @@ def train_all(todo: list[tuple], processes: int) -> list[dict]:
             records.append(
                 {"preset": r["preset"], "noise": r["noise"]} | {k: m.get(k) for k in KEPT}
             )
-            if m["seed"] == 0 and not r["noise"]:
+            if m["seed"] == 0:
                 write_web_model(r["preset"], m)
     return records
 

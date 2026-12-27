@@ -20,14 +20,14 @@ the learned constant is the one that fits this simpler model.
 |---|---|---|---|---|---|---|---|---|
 | Physics model | 0.25 | 1.9 | 6 | 15 | 0.92 | 3.9 | 5.4 | 7 |
 | Physics + motor states, no network | 0.24 | 1.9 | 6 | 15 | 0.94 | 4 | 5.5 | 7.1 |
-| Two branches, network only (paper) | 0.051 ± 0.0003 | 0.11 ± 0.001 | 0.23 ± 0.01 | 0.56 ± 0.07 | 0.052 ± 0.002 | 0.058 ± 0.005 | 0.059 ± 0.004 | 0.059 ± 0.005 |
-| Two branches, linear + network | 0.051 ± 8e-05 | 0.12 ± 0.002 | 0.27 ± 0.005 | 0.69 ± 0.02 | 0.059 ± 0.0002 | 0.076 ± 0.0008 | 0.077 ± 0.0006 | 0.078 ± 0.0007 |
-| (a) Translation only, network | 0.053 ± 0.0004 | 1.5 ± 0.004 | 5.6 ± 0.05 | 14 ± 0.3 | 0.92 ± 0 | 3.9 ± 0 | 5.4 ± 9e-16 | 7 ± 0 |
-| (a) Translation only, linear + network | 0.054 ± 0.0002 | 1.5 ± 0.002 | 6 ± 0.01 | 16 ± 0.1 | 0.92 ± 0 | 3.9 ± 0 | 5.4 ± 9e-16 | 7 ± 0 |
-| (b) Motor states, network | 0.0073 ± 0.0003 | 0.058 ± 0.002 | 0.14 ± 0.004 | 0.33 ± 0.02 | 0.034 ± 0.002 | 0.04 ± 0.002 | 0.041 ± 0.002 | 0.041 ± 0.002 |
-| (b) Motor states, linear + network | 0.0055 ± 0.0001 | 0.051 ± 0.0006 | 0.12 ± 0.002 | 0.3 ± 0.005 | 0.025 ± 0.001 | 0.03 ± 0.001 | 0.033 ± 0.001 | 0.032 ± 0.002 |
-| (c) Command history, network | 0.0066 ± 0.0004 | 0.062 ± 0.002 | 0.18 ± 0.01 | 0.47 ± 0.05 | 0.045 ± 0.001 | 0.052 ± 0.003 | 0.052 ± 0.003 | 0.053 ± 0.003 |
-| (c) Command history, linear + network | 0.0049 ± 0.0002 | 0.052 ± 0.002 | 0.14 ± 0.009 | 0.38 ± 0.05 | 0.03 ± 0.001 | 0.038 ± 0.003 | 0.04 ± 0.003 | 0.038 ± 0.002 |
+| Two branches, network only (paper) | 0.052 ± 0.0002 | 0.12 ± 0.002 | 0.24 ± 0.002 | 0.59 ± 0.005 | 0.05 ± 0.001 | 0.057 ± 0.002 | 0.059 ± 0.002 | 0.059 ± 0.001 |
+| Two branches, linear + network | 0.051 ± 0.0001 | 0.12 ± 0.001 | 0.23 ± 0.003 | 0.57 ± 0.01 | 0.046 ± 0.0007 | 0.053 ± 0.0006 | 0.055 ± 0.0008 | 0.053 ± 0.0009 |
+| (a) Translation only, network | 0.053 ± 2e-05 | 1.5 ± 0.007 | 5.8 ± 0.009 | 15 ± 0.08 | 0.92 ± 0 | 3.9 ± 0 | 5.4 ± 9e-16 | 7 ± 0 |
+| (a) Translation only, linear + network | 0.054 ± 4e-05 | 1.5 ± 0.006 | 5.8 ± 0.06 | 15 ± 0.4 | 0.92 ± 0 | 3.9 ± 0 | 5.4 ± 9e-16 | 7 ± 0 |
+| (b) Motor states, network | 0.0056 ± 0.0002 | 0.05 ± 0.0008 | 0.12 ± 0.004 | 0.29 ± 0.02 | 0.021 ± 0.001 | 0.028 ± 0.002 | 0.032 ± 0.003 | 0.029 ± 0.002 |
+| (b) Motor states, linear + network | 0.0054 ± 5e-05 | 0.05 ± 0.0009 | 0.12 ± 0.004 | 0.28 ± 0.005 | 0.02 ± 0.0004 | 0.027 ± 0.001 | 0.03 ± 0.001 | 0.028 ± 0.002 |
+| (c) Command history, network | 0.0042 ± 0.0001 | 0.049 ± 0.0007 | 0.12 ± 0.001 | 0.27 ± 0.02 | 0.023 ± 0.002 | 0.028 ± 0.0005 | 0.032 ± 0.0003 | 0.029 ± 0.0005 |
+| (c) Command history, linear + network | 0.0044 ± 6e-05 | 0.049 ± 0.0004 | 0.12 ± 0.002 | 0.27 ± 0.01 | 0.02 ± 0.0009 | 0.028 ± 0.0009 | 0.032 ± 0.002 | 0.029 ± 0.001 |
 
 ## With external wrench
 
@@ -35,14 +35,14 @@ the learned constant is the one that fits this simpler model.
 |---|---|---|---|---|---|---|---|---|
 | Physics model | 0.22 | 1.8 | 5.7 | 15 | 0.98 | 4.2 | 5.8 | 8 |
 | Physics + motor states, no network | 0.21 | 1.8 | 5.7 | 15 | 1 | 4.2 | 5.8 | 8 |
-| Two branches, network only (paper) | 0.052 ± 0.0002 | 0.15 ± 0.005 | 0.5 ± 0.02 | 1.8 ± 0.09 | 0.087 ± 0.004 | 0.13 ± 0.006 | 0.14 ± 0.006 | 0.14 ± 0.007 |
-| Two branches, linear + network | 0.052 ± 9e-05 | 0.19 ± 0.002 | 0.78 ± 0.01 | 3.1 ± 0.05 | 0.12 ± 0.0003 | 0.21 ± 0.003 | 0.23 ± 0.003 | 0.23 ± 0.003 |
-| (a) Translation only, network | 0.053 ± 0.0002 | 1.5 ± 0.004 | 5.3 ± 0.05 | 14 ± 0.3 | 0.98 ± 0 | 4.2 ± 0 | 5.8 ± 0 | 8 ± 0 |
-| (a) Translation only, linear + network | 0.054 ± 2e-05 | 1.5 ± 0.002 | 5.6 ± 0.02 | 16 ± 0.1 | 0.98 ± 0 | 4.2 ± 0 | 5.8 ± 0 | 8 ± 0 |
-| (b) Motor states, network | 0.0077 ± 0.0006 | 0.071 ± 0.004 | 0.2 ± 0.01 | 0.5 ± 0.05 | 0.046 ± 0.004 | 0.054 ± 0.005 | 0.055 ± 0.005 | 0.054 ± 0.004 |
-| (b) Motor states, linear + network | 0.0057 ± 7e-05 | 0.058 ± 0.0006 | 0.16 ± 0.004 | 0.34 ± 0.01 | 0.032 ± 0.001 | 0.038 ± 0.002 | 0.039 ± 0.002 | 0.038 ± 0.002 |
-| (c) Command history, network | 0.0074 ± 0.0003 | 0.094 ± 0.005 | 0.36 ± 0.03 | 1.2 ± 0.1 | 0.068 ± 0.004 | 0.097 ± 0.008 | 0.099 ± 0.009 | 0.099 ± 0.008 |
-| (c) Command history, linear + network | 0.007 ± 0.0002 | 0.11 ± 0.005 | 0.46 ± 0.03 | 1.7 ± 0.1 | 0.072 ± 0.004 | 0.12 ± 0.009 | 0.13 ± 0.009 | 0.13 ± 0.009 |
+| Two branches, network only (paper) | 0.052 ± 0.0002 | 0.15 ± 0.005 | 0.55 ± 0.03 | 2.1 ± 0.1 | 0.088 ± 0.002 | 0.14 ± 0.007 | 0.15 ± 0.008 | 0.15 ± 0.009 |
+| Two branches, linear + network | 0.051 ± 6e-05 | 0.15 ± 0.002 | 0.56 ± 0.009 | 2.2 ± 0.04 | 0.086 ± 0.001 | 0.15 ± 0.003 | 0.16 ± 0.003 | 0.16 ± 0.003 |
+| (a) Translation only, network | 0.053 ± 0.0004 | 1.5 ± 0.006 | 5.4 ± 0.01 | 15 ± 0.05 | 0.98 ± 0 | 4.2 ± 0 | 5.8 ± 0 | 8 ± 0 |
+| (a) Translation only, linear + network | 0.054 ± 0.0005 | 1.5 ± 0.007 | 5.5 ± 0.06 | 15 ± 0.4 | 0.98 ± 0 | 4.2 ± 0 | 5.8 ± 0 | 8 ± 0 |
+| (b) Motor states, network | 0.0058 ± 0.0002 | 0.055 ± 0.002 | 0.15 ± 0.01 | 0.33 ± 0.02 | 0.026 ± 0.003 | 0.035 ± 0.003 | 0.037 ± 0.001 | 0.035 ± 0.003 |
+| (b) Motor states, linear + network | 0.0062 ± 0.0001 | 0.055 ± 0.001 | 0.14 ± 0.006 | 0.33 ± 0.02 | 0.023 ± 0.001 | 0.032 ± 0.002 | 0.033 ± 0.002 | 0.034 ± 0.002 |
+| (c) Command history, network | 0.0051 ± 0.0003 | 0.071 ± 0.004 | 0.26 ± 0.02 | 0.88 ± 0.05 | 0.044 ± 0.003 | 0.069 ± 0.004 | 0.072 ± 0.004 | 0.068 ± 0.002 |
+| (c) Command history, linear + network | 0.0063 ± 0.0002 | 0.074 ± 0.005 | 0.28 ± 0.04 | 1 ± 0.3 | 0.04 ± 0.002 | 0.078 ± 0.02 | 0.086 ± 0.03 | 0.088 ± 0.03 |
 
 ## Choice and diagnosis
 
@@ -54,16 +54,16 @@ is negative damping.
 
 | Variant | validation score | damping [1/s] |
 |---|---|---|
-| Two branches, network only (paper) | 0.124 | -8.1 ± 0.09 |
-| Two branches, linear + network | 0.124 | -6.5 ± 0.06 |
+| Two branches, network only (paper) | 0.132 | -7.7 ± 0.1 |
+| Two branches, linear + network | 0.126 | -7.5 ± 0.05 |
 | (a) Translation only, network | 1.37 | 0 ± 0 |
 | (a) Translation only, linear + network | 1.38 | 0 ± 0 |
-| (b) Motor states, network | 0.0551 | -12 ± 0.2 |
-| (b) Motor states, linear + network | 0.0489 | -12 ± 0.09 |
-| (c) Command history, network | 0.0644 | -9.7 ± 0.2 |
-| (c) Command history, linear + network | 0.0517 | -8.4 ± 0.3 |
+| (b) Motor states, network | 0.0406 | -12 ± 0.04 |
+| (b) Motor states, linear + network | 0.0455 | -13 ± 0.03 |
+| (c) Command history, network | 0.0382 | -12 ± 0.05 |
+| (c) Command history, linear + network | 0.0382 | -11 ± 0.05 |
 
-Lowest validation score among the variants the format can express: **(b) Motor states, linear + network**.
+Lowest validation score among the variants the format can express: **(b) Motor states, network**.
 The motor states are exported to the page (`knode.runs.train` with a motor lag).
 The command history cannot be expressed: the format has
 no input name for a delayed command (something like `u0` of `d` samples before), and the

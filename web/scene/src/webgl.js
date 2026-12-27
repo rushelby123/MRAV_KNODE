@@ -1,4 +1,5 @@
-// Three.js renderer: the test field, the drones and the trails.
+// Three.js renderer: the drones and the trails, on the test field or, in the studio look of the
+// explanation, alone on the background of the page.
 import * as THREE from "three";
 import { Line2 } from "three/examples/jsm/lines/Line2.js";
 import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
@@ -6,6 +7,7 @@ import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { FOV } from "./camera.js";
 import { buildDrone } from "./drone.js";
 import { buildField, buildGroundMark, buildSky, SUN } from "./field.js";
+import { seeThrough, studioDrone, studioLights } from "./studio.js";
 
 // From best to cheapest. The automatic step-down moves down this list.
 export const QUALITY = [
@@ -17,11 +19,12 @@ export const QUALITY = [
 const MIN_FPS = 33;
 
 export class WebGLView {
-  constructor(container, { quality, onGiveUp }) {
+  constructor(container, { quality, look, onGiveUp }) {
+    this.studio = look === "studio";
     this.canvas = document.createElement("canvas");
     this.canvas.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;display:block;z-index:1";
     // Ask for the context first: without WebGL, throw quietly and let the caller use the simple view.
-    const attributes = { antialias: true, powerPreference: "high-performance" };
+    const attributes = { antialias: true, powerPreference: "high-performance", alpha: this.studio };
     const context = this.canvas.getContext("webgl2", attributes);
     if (!context) throw new Error("no WebGL 2 context");
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, context, ...attributes });
@@ -32,33 +35,10 @@ export class WebGLView {
       setTimeout(() => this.onGiveUp(), 0);
     };
     this.canvas.addEventListener("webglcontextlost", this.onLost);
-
-    const r = this.renderer;
-    r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 0.9;
-    r.shadowMap.type = THREE.PCFSoftShadowMap;
-
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.Fog(0xcbd8e4, 16, 58);
-    const sky = buildSky();
-    const pmrem = new THREE.PMREMGenerator(r);
-    const envScene = new THREE.Scene();
-    envScene.add(sky.clone());
-    this.environment = pmrem.fromScene(envScene, 0.02);
-    pmrem.dispose();
-    this.scene.environment = this.environment.texture;
-    this.scene.environmentIntensity = 0.75;
-    this.scene.add(sky, buildField(r.capabilities.getMaxAnisotropy()));
-
-    this.sun = new THREE.DirectionalLight(0xfff0da, 2.6);
-    const s = this.sun.shadow;
-    s.camera.left = s.camera.bottom = -3.5;
-    s.camera.right = s.camera.top = 3.5;
-    s.camera.near = 1;
-    s.camera.far = 20;
-    s.bias = -0.0004;
-    s.normalBias = 0.02;
-    s.radius = 4;
+    if (this.studio) this.buildStudio();
+    else this.buildOutdoors();
     this.scene.add(this.sun, this.sun.target);
 
     this.camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 80);
@@ -72,6 +52,42 @@ export class WebGLView {
     this.settle = 1000; // ms
     this.size = { width: 1, height: 1, dpr: 1 };
     this.applyQuality();
+  }
+
+  // The background stays transparent: the page shows through.
+  buildStudio() {
+    this.renderer.setClearColor(0x000000, 0);
+    const { sky, sun } = studioLights();
+    this.scene.add(sky);
+    this.sun = sun;
+    this.towards = sun.position.clone().normalize().toArray();
+    this.shadow(0.8, { bias: -0.0003, normalBias: 0.006, radius: 5 });
+  }
+
+  buildOutdoors() {
+    const r = this.renderer;
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 0.9;
+    this.scene.fog = new THREE.Fog(0xcbd8e4, 16, 58);
+    const sky = buildSky();
+    const pmrem = new THREE.PMREMGenerator(r);
+    const envScene = new THREE.Scene();
+    envScene.add(sky.clone());
+    this.environment = pmrem.fromScene(envScene, 0.02);
+    pmrem.dispose();
+    this.scene.environment = this.environment.texture;
+    this.scene.environmentIntensity = 0.75;
+    this.scene.add(sky, buildField(r.capabilities.getMaxAnisotropy()));
+    this.sun = new THREE.DirectionalLight(0xfff0da, 2.6);
+    this.towards = SUN;
+    this.shadow(3.5, { bias: -0.0004, normalBias: 0.02, radius: 4 });
+  }
+
+  // Shadows of what is within `half` metres of the drone.
+  shadow(half, options) {
+    const s = this.sun.shadow;
+    Object.assign(s.camera, { left: -half, bottom: -half, right: half, top: half, near: 1, far: 20 });
+    Object.assign(s, options);
   }
 
   applyQuality() {
@@ -97,11 +113,12 @@ export class WebGLView {
     for (const d of this.drones.values()) this.remove(d);
     this.drones.clear();
     for (const [key, drone] of drones) {
-      const model = buildDrone(platform, drone);
+      const model = !this.studio ? buildDrone(platform, drone)
+        : drone.ghost ? seeThrough(studioDrone(platform, { tint: drone.color, shadows: false }), 0.34) : studioDrone(platform);
       const material = new LineMaterial({ color: drone.color, linewidth: drone.ghost ? 2.5 : 3.5, transparent: true, opacity: 0.85 });
       const trail = new Line2(new LineGeometry(), material);
       trail.frustumCulled = false;
-      const mark = drone.ghost ? null : buildGroundMark(drone.color);
+      const mark = drone.ghost || this.studio ? null : buildGroundMark(drone.color);
       this.scene.add(model.group, trail);
       if (mark) this.scene.add(mark);
       this.drones.set(key, { model, trail, mark, points: null });
@@ -159,8 +176,9 @@ export class WebGLView {
     this.measure();
     const { width, height } = this.size;
     const target = follow.target;
-    this.sun.position.set(target[0] + SUN[0] * 8, target[1] + SUN[1] * 8, SUN[2] * 8);
-    this.sun.target.position.set(target[0], target[1], 0);
+    const floor = this.studio ? target[2] : 0;
+    this.sun.position.set(...this.towards.map((v, i) => [target[0], target[1], floor][i] + 8 * v));
+    this.sun.target.position.set(target[0], target[1], floor);
 
     const r = this.renderer;
     r.setScissorTest(panels.length > 1);
@@ -224,7 +242,7 @@ export class WebGLView {
       o.material?.map?.dispose();
       o.material?.dispose();
     });
-    this.environment.dispose();
+    this.environment?.dispose();
     this.sun.shadow.map?.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();

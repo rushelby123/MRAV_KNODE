@@ -1,4 +1,5 @@
-// Follow camera shared by the two renderers: a plain perspective projection in world axes.
+// Camera shared by the two renderers: a plain perspective projection in world axes. It follows the
+// real drone, or stands still and keeps a set of points in view.
 
 export const FOV = 42; // vertical, degrees
 const FOLLOW = 0.15; // s, time constant of the tracker
@@ -21,6 +22,14 @@ export class Camera {
   sway = true; // slow movement of the viewpoint
   lookBelow = LOOK_BELOW;
   velocity = [0, 0, 0];
+  framed = null; // {points, margin} of a still camera
+  elevation = ELEVATION;
+  azimuth = AZIMUTH;
+
+  // Stand still where every point is in view, with `margin` metres around it. null: follow again.
+  frame(points, margin = 0.6) {
+    this.framed = points && points.length ? { points, margin, poses: new Map() } : null;
+  }
 
   // Critically damped alpha-beta tracker: it smooths the steps of the recorded samples and has no
   // lag at constant velocity. The clamp bounds the offset in the hardest accelerations.
@@ -50,15 +59,43 @@ export class Camera {
 
   // Eye and look-at point for one panel; the slow sway is the only camera movement.
   pose(panel, time) {
-    const d = this.distance(panel.w / panel.h);
-    const az = AZIMUTH + (this.sway ? 0.07 * Math.sin(time * 0.5) : 0);
+    const aspect = panel.w / panel.h;
+    if (this.framed) return this.still(aspect);
+    const d = this.distance(aspect);
+    const back = this.back(this.azimuth + (this.sway ? 0.07 * Math.sin(time * 0.5) : 0));
     const look = [this.target[0], this.target[1], this.target[2] - this.lookBelow * this.zoom];
-    const eye = [
-      look[0] + d * Math.cos(ELEVATION) * Math.cos(az),
-      look[1] + d * Math.cos(ELEVATION) * Math.sin(az),
-      look[2] + d * Math.sin(ELEVATION),
-    ];
-    return { eye, look };
+    return { eye: look.map((v, i) => v + d * back[i]), look };
+  }
+
+  // Unit vector from the point looked at to the eye.
+  back(az) {
+    const { elevation } = this;
+    return [Math.cos(elevation) * Math.cos(az), Math.cos(elevation) * Math.sin(az), Math.sin(elevation)];
+  }
+
+  // The nearest pose that shows all the points of frame(), looking at the middle of them.
+  still(aspect) {
+    const { points, margin, poses } = this.framed;
+    const found = poses.get(aspect);
+    if (found) return found;
+    const back = this.back(this.azimuth);
+    const forward = back.map((v) => -v);
+    const right = unit(cross(forward, [0, 0, 1]));
+    const up = cross(right, forward);
+    const half = Math.tan((FOV * Math.PI) / 360);
+    const seen = points.map((p) => [dot(p, right), dot(p, up), dot(p, forward)]);
+    // The middle of the picture depends on the distance, which depends on the middle: a few rounds.
+    let look = [0, 1, 2].map((i) => (Math.min(...seen.map((s) => s[i])) + Math.max(...seen.map((s) => s[i]))) / 2);
+    let d = 3;
+    for (let round = 0; round < 12; round++) {
+      d = Math.max(this.zoom * 2.6, ...seen.map(([x, y, z]) => Math.max(Math.abs(x - look[0]) + margin, (Math.abs(y - look[1]) + margin) * aspect) / (half * aspect) - (z - look[2])));
+      const on = seen.map(([x, y, z]) => [x - look[0], y - look[1]].map((v) => v / (d + z - look[2])));
+      for (const i of [0, 1]) look[i] += (d * (Math.min(...on.map((o) => o[i])) + Math.max(...on.map((o) => o[i])))) / 2;
+    }
+    const at = [0, 1, 2].map((i) => look[0] * right[i] + look[1] * up[i] + look[2] * forward[i]);
+    const pose = { look: at, eye: at.map((v, i) => v + d * back[i]) };
+    poses.set(aspect, pose);
+    return pose;
   }
 
   // World point -> CSS pixels of the container (null behind the camera).

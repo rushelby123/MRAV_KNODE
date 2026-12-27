@@ -30,7 +30,9 @@ export function buildSky() {
         #include <colorspace_fragment>
       }`,
   });
-  return new THREE.Mesh(new THREE.SphereGeometry(60, 32, 16), material);
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(60, 32, 16), material);
+  sky.renderOrder = -3; // before the ground, which leaves no depth
+  return sky;
 }
 
 function texture(size, draw, anisotropy, repeat) {
@@ -152,8 +154,11 @@ export function buildField(anisotropy) {
     return mesh;
   };
 
-  add(new THREE.PlaneGeometry(120, 120), standard({ map: texture(256, grass, anisotropy, 60), roughness: 1 }), [0, 0, -0.004], false);
-  add(new THREE.PlaneGeometry(10, 10), standard({ map: texture(256, concrete, anisotropy, 10), roughness: 0.92 }), [0, 0, 0], false);
+  // The ground hides nothing: a prediction that goes below it is still shown.
+  [
+    add(new THREE.PlaneGeometry(120, 120), standard({ map: texture(256, grass, anisotropy, 60), roughness: 1, depthWrite: false }), [0, 0, -0.004], false),
+    add(new THREE.PlaneGeometry(10, 10), standard({ map: texture(256, concrete, anisotropy, 10), roughness: 0.92, depthWrite: false }), [0, 0, 0], false),
+  ].forEach((ground, i) => (ground.renderOrder = i - 2));
   add(new THREE.CircleGeometry(PAD_RADIUS, 48), standard({ map: texture(512, padTexture, anisotropy), roughness: 0.75, transparent: true }), [0, 0, 0.004], false);
 
   const wood = standard({ map: texture(256, planks, anisotropy), roughness: 0.8 });

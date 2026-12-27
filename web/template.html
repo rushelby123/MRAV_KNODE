@@ -26,31 +26,44 @@ try { if (localStorage.getItem("theme") === "dark") document.documentElement.dat
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 main, .explain, .nav > div { max-width: 1248px; margin: 0 auto; padding-left: 24px; padding-right: 24px; }
-main { padding-top: 56px; padding-bottom: 80px; }
+main { padding-top: 20px; padding-bottom: 80px; }
 h1, h2, h3, p { margin: 0; }
 h1 { font-size: 1.05rem; white-space: nowrap; }
 h2 { font-size: 1.05rem; line-height: 1.3; }
-.top h2 { font-size: 1.9rem; }
 h3 { font-size: .95rem; }
-.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 18px; padding: 2px 0 8px; }
-.sentence { font-size: 1rem; }
 .muted { color: var(--ink-2); }
 .small { font-size: .9rem; }
-.hero { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 12px; height: calc(100vh - 100px); min-height: 600px; max-height: 900px; }
+.off { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.tabs { display: flex; flex-wrap: wrap; align-items: end; gap: 0 28px; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+.tabs h2 { font-size: 1.6rem; padding-bottom: 6px; }
+.tabs > div { display: flex; gap: 4px; }
+.tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 6px 6px 0 0; background: none; padding: 8px 16px; margin-bottom: -1px; font-size: 1.05rem; color: var(--ink-2); }
+.tabs button:hover { color: var(--ink); }
+.tabs button[aria-selected="true"] { color: var(--ink); font-weight: 650; border-bottom-color: var(--ink); }
+.question { margin-bottom: 8px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.cards label { position: relative; cursor: pointer; }
+.cards input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.cards span { display: block; height: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 7px 12px; font-size: .9rem; line-height: 1.35; color: var(--ink-2); }
+.cards b { display: block; color: var(--ink); font-size: .95rem; }
+.cards input:checked + span { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--flat); }
+.cards input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; }
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 12px; height: calc(100vh - 226px); min-height: 540px; max-height: 860px; }
+.hero.pushed { min-height: 620px; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-width: 0; }
 .view { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
 .stagewrap { position: relative; flex: 1; min-height: 0; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
 #stage { position: absolute; inset: 0; }
-#banner { position: absolute; left: 50%; top: 56px; transform: translateX(-50%); z-index: 5; width: min(520px, 92%); background: var(--surface); border: 2px solid var(--physics); border-radius: 10px; padding: 10px 14px; text-align: center; }
+#banner { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 5; width: min(520px, 92%); background: var(--surface); border: 2px solid var(--physics); border-radius: 10px; padding: 10px 14px; text-align: center; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
 .side { display: flex; flex-direction: column; gap: 9px; overflow-y: auto; }
 .numbers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .number { border-top: 4px solid; padding-top: 4px; min-width: 0; }
-.number .who { font-size: .9rem; min-height: 2.6em; line-height: 1.3; }
+.number .who { font-size: .9rem; line-height: 1.3; }
 .number .big { font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; white-space: nowrap; }
 .number .big.long { font-size: 1.5rem; line-height: 1.53; }
 .number .sub { font-size: .9rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-#verdict { font-size: 1rem; min-height: 4.2em; }
+#verdict { font-size: 1rem; min-height: 4.4em; }
 #verdict b { font-variant-numeric: tabular-nums; }
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 legend, .label { padding: 0; font-size: .9rem; color: var(--ink-2); margin-bottom: 3px; display: block; }
@@ -81,15 +94,26 @@ th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--lin
 th { font-weight: 600; color: var(--ink-2); }
 th:first-child, td:first-child { text-align: left; }
 #runs th:nth-child(-n+4), #runs td:nth-child(-n+4), #others th:nth-child(-n+4), #others td:nth-child(-n+4) { text-align: left; }
+#runs td, #others td { white-space: nowrap; }
+#table-flights { margin-top: 8px; }
 #errors input[type=range] { width: 100%; min-width: 90px; accent-color: var(--ink); vertical-align: middle; }
 #errors input[type=number] { width: 74px; padding: 3px 4px; text-align: right; }
 .errorcell { display: flex; align-items: center; gap: 6px; min-width: 190px; }
 .switch { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line); }
 .switch input[type=number] { width: 82px; padding: 3px 6px; }
 input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--ink); }
-.battery input[type=range] { flex: 1; min-width: 110px; accent-color: var(--ink); }
-.battery output, #gauge { font-variant-numeric: tabular-nums; }
+.battery input[type=range] { width: 100%; accent-color: var(--ink); }
+.battery output, #gauge, #clock { font-variant-numeric: tabular-nums; }
 .plot { position: relative; height: 270px; margin-top: 6px; }
+.curves .plot { height: 190px; margin-top: 0; }
+.curves select { width: auto; padding: 2px 6px; }
+figure { margin: 0; min-width: 0; }
+#facts { margin: 4px 0 0; padding-left: 18px; }
+#facts li { margin: 2px 0; }
+#baseline::before { content: ""; display: inline-block; width: 18px; border-top: 2px dashed var(--linear); vertical-align: middle; margin-right: 6px; }
+.ink-physics { color: var(--physics); }
+.ink-learned { color: var(--learned); }
+details p { margin-top: 6px; }
 .plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .plot text { font-size: 14px; fill: var(--ink-2); }
 .plot text.ink { fill: var(--ink); }
@@ -103,8 +127,11 @@ summary { cursor: pointer; }
 .tablewrap:focus-visible, .plot:focus-visible { outline: 3px solid var(--focus); }
 .head { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: space-between; align-items: start; }
 @media (max-width: 900px) {
-  .hero { grid-template-columns: 1fr; height: auto; max-height: none; min-height: 0; }
+  .hero, .hero.pushed { grid-template-columns: 1fr; height: auto; max-height: none; min-height: 0; }
   .stagewrap { flex: none; height: 440px; }
+  .tabs > div { width: 100%; }
+  .tabs button { flex: 1; padding: 8px 6px; font-size: .95rem; }
+  .cards { grid-template-columns: 1fr 1fr; }
   .side { overflow: visible; }
   .two { grid-template-columns: 1fr; }
   main, .explain, .nav > div { padding-left: 16px; padding-right: 16px; }
@@ -145,177 +172,232 @@ summary { cursor: pointer; }
 <!--__EXPLAINER__-->
 </div>
 <main id="simulator">
-  <header class="top">
+  <div class="tabs">
     <h2>Simulator</h2>
-    <p class="sentence">The solid drone is <span class="nowrap">the truth, <i>f</i>.</span> The ghosts are predictions of the models. The closer a ghost stays to the solid drone, the better the model.</p>
-  </header>
-
-  <div class="hero">
-    <div class="view">
-      <div class="stagewrap">
-        <div id="stage" role="img" aria-label="The real hexarotor, solid, with the predictions of the models drawn as translucent ghosts"></div>
-        <div id="banner" role="status" hidden></div>
-      </div>
-      <div class="toolbar">
-        <button id="play" type="button">Pause</button>
-        <button id="restart" type="button">Restart</button>
-        <button id="push" type="button" class="primary">Push the drone</button>
-        <label class="row small"><input id="wrench" type="checkbox"> Always show wrench arrows</label>
-        <label class="row small"><input id="keep" type="checkbox"> Keep ghosts with arrows</label>
-        <label class="row small"><input id="side" type="checkbox"> Side by side</label>
-      </div>
-      <div id="battery" class="battery" hidden>
-        <div class="row">
-          <label for="charge" class="small">Charge at start</label>
-          <input id="charge" type="range" min="5" max="100" step="1" value="70">
-          <output id="chargeValue" for="charge" class="small"></output>
-          <span id="gauge" class="small"></span>
-          <label id="lapseBox" class="row small" hidden><input id="lapse" type="checkbox" checked> Time-lapse: battery drains 20× faster</label>
-        </div>
-        <p id="powerNote" class="small" hidden></p>
-        <p id="voltageNote" class="small muted"></p>
-      </div>
-      <p id="pushNote" class="small muted">The ghosts are not told about a push, so every one of them drifts while it lasts.</p>
-    </div>
-
-    <div class="card side">
-      <fieldset><legend>Drone</legend>
-        <div class="seg" id="platform">
-          <label><input type="radio" name="platform" value="hexarotor" checked><span>Hexarotor</span></label>
-          <label><input type="radio" name="platform" value="quadrotor"><span>Quadrotor with battery</span></label>
-        </div>
-      </fieldset>
-      <div class="numbers">
-        <div class="number" style="border-color:var(--physics)">
-          <div class="who" id="who-physics"></div>
-          <div class="big" id="num-physics">—</div>
-          <div class="sub" id="sub-physics">&nbsp;</div>
-        </div>
-        <div class="number" id="box-learned" style="border-color:var(--learned)">
-          <div class="who" id="who-learned"></div>
-          <div class="big" id="num-learned">—</div>
-          <div class="sub" id="sub-learned">&nbsp;</div>
-        </div>
-      </div>
-      <p id="verdict"></p>
-
-      <fieldset><legend>Test</legend>
-        <div class="seg" id="mode">
-          <label><input type="radio" name="mode" value="short" checked><span>Short prediction</span></label>
-          <label><input type="radio" name="mode" value="free"><span>Free run</span></label>
-          <label><input type="radio" name="mode" value="closed"><span>Closed loop</span></label>
-        </div>
-        <p id="testText" class="small" style="margin-top:4px"></p>
-        <p id="whoText" class="small muted"></p>
-      </fieldset>
-
-      <fieldset id="horizonField"><legend>Prediction horizon</legend>
-        <div class="seg" id="horizon">
-          <label><input type="radio" name="horizon" value="0.1"><span>0.1 s</span></label>
-          <label><input type="radio" name="horizon" value="0.5" checked><span>0.5 s</span></label>
-          <label><input type="radio" name="horizon" value="1"><span>1 s</span></label>
-          <label><input type="radio" name="horizon" value="2"><span>2 s</span></label>
-        </div>
-      </fieldset>
-
-      <fieldset><legend>Maneuver</legend>
-        <div class="seg" id="maneuver">
-          <label><input type="radio" name="maneuver" value="hover"><span>Hover</span></label>
-          <label><input type="radio" name="maneuver" value="circle" checked><span>Circle</span></label>
-          <label><input type="radio" name="maneuver" value="eight"><span>Eight</span></label>
-          <label><input type="radio" name="maneuver" value="aggressive"><span>Aggressive</span></label>
-        </div>
-      </fieldset>
-
-      <div>
-        <label class="label" for="preset">What separates the model from the real drone (<a href="#setup" style="color:inherit">edit below</a>)</label>
-        <select id="preset"></select>
-      </div>
-      <div>
-        <label class="label" for="model">Learned model</label>
-        <div class="row">
-          <select id="model">
-            <option value="linear">Linear residual</option>
-            <option value="linear+network">Linear + network</option>
-            <option value="paper">Paper architecture</option>
-            <option value="thesis">Thesis weights (MG-1 only)</option>
-          </select>
-          <span class="status" id="state" role="status"></span>
-        </div>
-        <div id="modelBox" style="margin-top:6px"></div>
-      </div>
+    <div role="tablist" aria-label="Uses of the model">
+      <button type="button" role="tab" id="tab-predict" aria-controls="live" aria-selected="true">Predict</button>
+      <button type="button" role="tab" id="tab-wrench" aria-controls="live" aria-selected="false" tabindex="-1">Estimate the wrench</button>
+      <button type="button" role="tab" id="tab-train" aria-controls="lab" aria-selected="false" tabindex="-1">Train your own</button>
     </div>
   </div>
 
-  <section class="block two" id="setup" aria-label="Setup">
-    <div class="card">
-      <div class="head"><h2>Uncertainty of the physics model</h2></div>
-      <p class="small" style="margin:4px 0 8px"><b>The table changes what the model believes. The switches change what the real drone does.</b></p>
-      <div class="row" id="presets" role="group" aria-label="Presets"></div>
-      <div class="tablewrap"><table id="errors"></table></div>
-      <p class="note muted" data-only="hexarotor" style="margin-top:8px">The input of this drone is the thrust of each rotor, so the thrust coefficient c_f changes nothing by itself: it matters only through the ratio c_t / c_f, the torque a rotor makes per newton.</p>
-    </div>
-    <div class="card">
-      <h2>Extra dynamics of the real drone</h2>
-      <p class="small muted" style="margin:4px 0 6px">The physics model knows none of these.</p>
-      <div id="effects"></div>
-      <p class="note muted" data-only="hexarotor" style="margin-top:8px">Preset D follows the definition of the paper (eq. 28 and table I, d1 = d2 = 0.1): air drag and rotor friction act on the real drone. The thesis code puts the drag in the model instead.</p>
-    </div>
-  </section>
+  <div id="live" role="tabpanel" aria-labelledby="tab-predict">
+    <p class="question" data-tab="predict"><b>Where will the drone be?</b> Same start, same commands: who stays with the real drone, the solid one?</p>
+    <p class="question" data-tab="wrench"><b>What is pushing the drone?</b> The goal of the paper. What the model cannot explain, the observer calls a push.</p>
+    <fieldset><legend class="off">Experiment</legend><div class="cards" id="experiments"></div></fieldset>
 
-  <section class="block two" aria-label="Charts">
-    <figure class="card" style="margin:0">
-      <div class="head">
+    <div class="hero">
+      <div class="view">
+        <div class="stagewrap">
+          <div id="stage" role="img"></div>
+          <div id="banner" role="status" hidden></div>
+        </div>
+        <div class="toolbar">
+          <button id="play" type="button">Pause</button>
+          <button id="restart" type="button">Run again</button>
+          <button id="push" type="button" class="primary" data-tab="wrench">Push the drone</button>
+          <label class="row small" data-tab="wrench"><input id="noisy" type="checkbox"> Noisy sensors</label>
+          <label class="row small" data-tab="predict"><input id="side" type="checkbox"> Side by side</label>
+          <span id="clock" class="small muted"></span>
+        </div>
+        <figure class="curves" data-tab="wrench">
+          <div class="head">
+            <h3 id="title-force"></h3>
+            <label class="small">Show <select id="shown"></select></label>
+          </div>
+          <div class="plot" id="plot-force"></div>
+        </figure>
+      </div>
+
+      <div class="card side">
+        <div class="numbers">
+          <div class="number" style="border-color:var(--physics)">
+            <div class="who" id="who-physics"></div>
+            <div class="big" id="num-physics">—</div>
+            <div class="sub" id="sub-physics">&nbsp;</div>
+          </div>
+          <div class="number" id="box-learned" style="border-color:var(--learned)">
+            <div class="who" id="who-learned"></div>
+            <div class="big" id="num-learned">—</div>
+            <div class="sub" id="sub-learned">&nbsp;</div>
+          </div>
+        </div>
+        <p id="baseline" class="small"></p>
+        <p id="verdict"></p>
+        <p id="noiseNote" class="note small" hidden></p>
+
+        <div>
+          <label class="label" for="model">Learned model</label>
+          <select id="model"></select>
+        </div>
+
+        <fieldset><legend>Maneuver</legend>
+          <div class="seg" id="maneuver">
+            <label><input type="radio" name="maneuver" value="hover"><span>Hover</span></label>
+            <label><input type="radio" name="maneuver" value="circle"><span>Circle</span></label>
+            <label><input type="radio" name="maneuver" value="eight"><span>Eight</span></label>
+            <label><input type="radio" name="maneuver" value="aggressive"><span>Aggressive</span></label>
+          </div>
+        </fieldset>
+
+        <div id="battery" class="battery" hidden>
+          <label class="label" for="charge">Battery at the start: <output id="chargeValue" for="charge"></output></label>
+          <input id="charge" type="range" step="1">
+          <p id="gauge" class="small"></p>
+          <label id="lapseBox" class="row small" hidden><input id="lapse" type="checkbox" checked> Time-lapse: battery drains 20× faster</label>
+          <p id="powerNote" class="small" hidden></p>
+        </div>
+
+        <fieldset data-tab="predict"><legend>Test</legend>
+          <div class="seg" id="mode">
+            <label><input type="radio" name="mode" value="free" checked><span>Free run</span></label>
+            <label><input type="radio" name="mode" value="short"><span>Short prediction</span></label>
+            <label><input type="radio" name="mode" value="closed"><span>Closed loop</span></label>
+          </div>
+          <p id="testText" class="small muted" style="margin-top:4px"></p>
+        </fieldset>
+        <fieldset id="horizonField" hidden><legend>Prediction horizon</legend>
+          <div class="seg" id="horizon">
+            <label><input type="radio" name="horizon" value="0.1"><span>0.1 s</span></label>
+            <label><input type="radio" name="horizon" value="0.5" checked><span>0.5 s</span></label>
+            <label><input type="radio" name="horizon" value="1"><span>1 s</span></label>
+            <label><input type="radio" name="horizon" value="2"><span>2 s</span></label>
+          </div>
+        </fieldset>
+
+        <div>
+          <h3 id="factsTitle"></h3>
+          <ul id="facts" class="small"></ul>
+        </div>
+      </div>
+    </div>
+
+    <section class="block two" aria-label="Charts" data-tab="predict">
+      <figure class="card">
         <h2 id="title-error"></h2>
-        <label class="small">Error in <select id="metric" style="width:auto"><option value="linear">velocity</option><option value="angular">body rates</option></select></label>
+        <p class="small muted" id="note-error"></p>
+        <div class="plot" id="plot-error"></div>
+        <details id="detail-error"><summary>Show as table</summary><div class="tablewrap"><table id="table-error"></table></div></details>
+      </figure>
+      <figure class="card">
+        <h2>This run: distance from the real drone</h2>
+        <p class="small muted" id="note-gap"></p>
+        <div class="plot" id="plot-gap"></div>
+      </figure>
+    </section>
+
+    <section class="block two" aria-label="Test flights" data-tab="wrench">
+      <div class="card">
+        <h2 id="title-flights"></h2>
+        <p class="small muted" id="note-flights"></p>
+        <div class="tablewrap"><table id="table-flights"></table></div>
       </div>
-      <p class="small muted" id="note-error"></p>
-      <div class="plot" id="plot-error"></div>
-      <details id="detail-error"><summary>Show as table</summary><div class="tablewrap"><table id="table-error"></table></div></details>
-    </figure>
-    <figure class="card" style="margin:0">
+      <div class="card">
+        <h2>How to read it</h2>
+        <p class="small">An observer predicts the motion with its model and compares it with the motion it measures. The difference is its estimate of the external force and torque.</p>
+        <p class="small" style="margin-top:6px"><b class="ink-physics">MO</b>, the classical observer, uses the physics model. <b class="ink-learned">NeMO</b>, the observer of the paper, uses the learned model. An error of the model looks like a push, even when nobody pushes.</p>
+        <p id="massNote" class="small" style="margin-top:6px"></p>
+        <p class="small muted" style="margin-top:6px">Arrows start at the centre of mass, all at the same scale: 1 m is 5 N.</p>
+      </div>
+    </section>
+
+    <section class="block card" data-tab="predict">
+      <details id="more">
+        <summary><h2 style="display:inline">More charts</h2></summary>
+        <div class="two" style="margin-top:8px">
+          <figure>
+            <div class="head">
+              <h3 id="title-missing"></h3>
+              <label class="small">Axis <select id="axis" style="width:auto"></select></label>
+            </div>
+            <p class="small muted">What the physics model is missing on the real drone, and what the learned model adds.</p>
+            <div class="plot" id="plot-missing"></div>
+          </figure>
+          <figure id="hoverBox">
+            <h3 id="title-hover"></h3>
+            <p class="small muted">Vertical force the model gets wrong with the drone level and at rest, all four motors at the same settled command. 0 is the hover command of a full battery.</p>
+            <div class="plot" id="plot-hover"></div>
+          </figure>
+        </div>
+      </details>
+    </section>
+  </div>
+
+  <div id="lab" role="tabpanel" aria-labelledby="tab-train" hidden>
+    <p class="question"><b>What if the uncertainty were another one?</b> Change the setup, then train a model for it.</p>
+    <p class="note" id="offline" hidden>Training runs in Python on your computer: from the project folder, start the lab with <code>uv run knode-lab</code> and train from the page it opens. Here you can still look at the setups.</p>
+
+    <section class="block card">
+      <h2>1. Start from</h2>
+      <div class="row" style="margin-top:6px">
+        <span class="row" id="starts" role="group" aria-label="Fixed experiments"></span>
+        <label class="row small">or <select id="moreStarts" style="width:auto"></select></label>
+      </div>
+    </section>
+
+    <section class="block two" id="setup" aria-label="Setup">
+      <div class="card">
+        <h2>2. What the model believes</h2>
+        <p class="small muted" style="margin:4px 0 8px">Errors on the parameters of the physics model.</p>
+        <div class="tablewrap"><table id="errors"></table></div>
+        <p class="note muted" data-only="hexarotor" style="margin-top:8px">The input of this drone is the thrust of each rotor, so the thrust coefficient c_f changes nothing by itself: it matters only through the ratio c_t / c_f, the torque a rotor makes per newton.</p>
+      </div>
+      <div class="card">
+        <h2>What the real drone does</h2>
+        <p class="small muted" style="margin:4px 0 6px">Extra dynamics that the physics model does not know.</p>
+        <div id="effects"></div>
+        <p class="note muted" data-only="hexarotor" style="margin-top:8px">Setup D follows the definition of the paper (eq. 28 and table I, d1 = d2 = 0.1): air drag and rotor friction act on the real drone. The thesis code puts the drag in the model instead.</p>
+      </div>
+    </section>
+
+    <section class="block card" aria-label="Training">
+      <h2>3. Train</h2>
+      <div class="row" style="margin-top:6px">
+        <label class="row small">Learned model <select id="trainModel" style="width:auto"></select></label>
+        <label class="row small"><input id="trainNoise" type="checkbox"> with sensor noise</label>
+        <button type="button" id="train" class="primary">Train</button>
+        <button type="button" id="stop" hidden>Stop</button>
+        <span id="expected" class="small muted"></span>
+      </div>
+      <progress id="bar" max="1" value="0" aria-label="Training progress" hidden></progress>
+      <p id="progress" class="small"></p>
+      <p id="trainError" class="warning" role="alert" hidden></p>
+      <div id="result" role="status" hidden>
+        <p id="resultText"></p>
+        <div class="row" style="margin-top:6px">
+          <button type="button" id="openPredict">Open in Predict</button>
+          <button type="button" id="openWrench">Open in Estimate the wrench</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="block card" aria-label="Experiments">
       <div class="head">
-        <h2 id="title-missing"></h2>
-        <label class="small">Axis <select id="axis" style="width:auto"></select></label>
+        <h2>Experiments</h2>
+        <div class="row">
+          <button type="button" id="json">Export JSON</button>
+          <button type="button" id="csv">Export CSV</button>
+        </div>
       </div>
-      <p class="small muted">What the physics model is missing on the real drone, and what the learned model adds. The right end is now.</p>
-      <div class="plot" id="plot-missing"></div>
-      <details id="detail-missing"><summary>Show as table</summary><div class="tablewrap"><table id="table-missing"></table></div></details>
-    </figure>
-  </section>
-
-  <section class="block card" id="moreBox" data-only="quadrotor" hidden>
-    <details id="more">
-      <summary><h2 style="display:inline">More: error by distance from hover</h2></summary>
-      <h3 id="title-hover" style="margin-top:8px"></h3>
-      <p class="small muted">Vertical force the model gets wrong with the drone level and at rest, all four motors at the same settled command. 0 is the hover command of a full battery.</p>
-      <div class="plot" id="plot-hover"></div>
-      <details id="detail-hover"><summary>Show as table</summary><div class="tablewrap"><table id="table-hover"></table></div></details>
-    </details>
-  </section>
-
-  <section class="block card" aria-label="Experiments">
-    <div class="head">
-      <h2>Experiments</h2>
-      <div class="row">
-        <button type="button" id="json">Export JSON</button>
-        <button type="button" id="csv">Export CSV</button>
+      <p class="small muted" id="runsNote"></p>
+      <div class="tablewrap"><table id="runs"></table></div>
+      <details id="othersBox"><summary id="othersTitle">Other setups</summary><div class="tablewrap"><table id="others"></table></div></details>
+      <div id="compare" hidden>
+        <h3 id="title-compare" style="margin-top:12px"></h3>
+        <div class="plot" id="plot-compare"></div>
       </div>
-    </div>
-    <p class="small muted" id="runsNote"></p>
-    <div class="tablewrap"><table id="runs"></table></div>
-    <details id="othersBox"><summary id="othersTitle">Other setups</summary><div class="tablewrap"><table id="others"></table></div></details>
-    <div id="compare" hidden>
-      <h3 id="title-compare" style="margin-top:12px"></h3>
-      <div class="plot" id="plot-compare"></div>
-    </div>
-  </section>
+    </section>
+  </div>
 
   <section class="block small muted">
     <details>
       <summary>About these numbers</summary>
-      <p>Everything on this page is a simulation: nothing was measured on a real drone. The state estimator is assumed perfect: the models and the wrench observers read the true state, without sensors, noise or delay. The training option "with sensor noise" adds independent random errors to the recorded position, velocity, attitude and body rates, and to the battery voltage. It changes the training and its score, not the flight on screen. <span data-only="hexarotor">The drone is the thesis hexarotor (2.81 kg, six tilted rotors).</span><span data-only="quadrotor" hidden>The drone is a 1 kg quadrotor with a four-cell battery; its input is the motor command, 0 to 1.</span> The physics runs in the browser with the same equations and parameters as the Python code, and tests compare the two. The 3D view only draws the states it is given.</p>
-      <p style="margin-top:6px">The wrench observer (MO, or NeMO with the learned model) estimates the external force and torque from the motion alone. Without noise it lags by 10 ms. Errors of the physics model that it cannot explain appear in the estimate even when nobody pushes.</p>
+      <p>Everything on this page is a simulation: nothing was measured on a real drone. The physics runs in the browser with the same equations and parameters as the Python code, and tests compare the two. The 3D view only draws the states it is given.</p>
+      <p>"Wrong parameters" uses errors larger than those of the paper, chosen to make the effect visible. The errors of the paper are in the experiment "As in the paper".</p>
+      <p>The hexarotor is the drone of the thesis: 2.81 kg, six tilted rotors, and the thrust of each rotor as input. The quadrotor weighs 1 kg and has a four-cell battery; its input is the motor command, 0 to 1. Its learned model reads the measured voltage: a prediction holds the value of its start, the observer reads the present one.</p>
+      <p>The networks are those of the first training seed. The spread over three seeds is in <code>results/lab.md</code>.</p>
+      <p>On the hexarotor what the model misses is linear in the state and in the thrusts: a linear fit does as well as a network or better, so it is shown next to every result. On the battery it is not linear, and there the network is ahead. Least squares with the right formula already known would match it: <code>results/known_form.md</code>.</p>
+      <p>The state estimator is assumed perfect, apart from the option "Noisy sensors": independent random errors on position, velocity, attitude and body rates, and on the voltage. Without noise the observers have a gain of 100/s and lag by 10 ms. With noise the gain is 10/s, and the learned model is one trained on noisy data.</p>
     </details>
   </section>
 </main>
@@ -355,6 +437,9 @@ const TALK = /*__TALK_DATA__*/null;
 /*__EXPLAINER__*/
 /*__TALK__*/
 Explainer.start(DATA.hexarotor.params);
+</script>
+<script>
+/*__TRAIN__*/
 </script>
 <script>
 /*__APP__*/

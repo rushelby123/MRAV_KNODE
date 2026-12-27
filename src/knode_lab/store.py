@@ -15,7 +15,8 @@ from knode_drone.setup import key
 
 HASH = re.compile(r"[0-9a-f]{12}")
 HORIZONS = (0.1, 0.5, 1.0, 2.0)
-_LISTED = ("hash", "name", "setup", "model", "seed", "seconds", "metrics", "commit")
+_LISTED = ("hash", "name", "setup", "model", "seed", "seconds", "metrics", "commit", "version")
+_QUANTITIES = ("linear", "angular", "position")
 
 
 def finite(value):
@@ -72,6 +73,7 @@ class Store:
             "metrics": exported["metrics"],
             "commit": exported.get("commit"),
             "data": exported.get("data"),
+            "version": exported.get("version", 1),
         }
 
     def record(self, identifier: str) -> dict | None:
@@ -101,17 +103,6 @@ class Store:
                 aged.append((age, record["hash"], record))
         return [record for *_, record in sorted(aged, key=lambda a: a[:2])]
 
-    def find(self, setup_key: str, model: str, preferred: str | None = None) -> dict | None:
-        """The model for a setup: the preferred run if it still fits, else the newest."""
-        matches = [
-            r["hash"]
-            for r in self.records()
-            if r["model"] == model and key(r["setup"]) == setup_key
-        ]
-        if not matches:
-            return None
-        return self.model(preferred if preferred in matches else matches[-1])
-
     def rename(self, identifier: str, name: str) -> dict | None:
         if not self.record(identifier):
             return None
@@ -136,26 +127,40 @@ def _cell(value) -> str:
     return "'" + text if text.startswith(("=", "+", "-", "@", "\t", "\r")) else text
 
 
-def _error(record: dict, metric: str, horizon: float):
+def _dig(record: dict, *path):
+    """The value at that place in the metrics, or None if the run does not have it."""
+    found = record["metrics"]
     try:
-        at = record["metrics"]["horizons"].index(horizon)
-        return record["metrics"]["free"]["model"][metric][at]
-    except (KeyError, TypeError, ValueError, IndexError, AttributeError):
+        for step in path:
+            found = found[step]
+    except (KeyError, TypeError, IndexError):
         return None
+    return found
+
+
+def _error(record: dict, quantity: str, horizon: float):
+    horizons = _dig(record, "horizons") or []
+    at = horizons.index(horizon) if horizon in horizons else None
+    return None if at is None else _dig(record, "free", "model", quantity, at)
 
 
 def to_csv(records: list[dict]) -> str:
+    """One row per run. The page writes the same columns, in web/train.js."""
     out = io.StringIO()
     writer = csv.writer(out, quoting=csv.QUOTE_ALL, lineterminator="\n")
-    errors = [(m, h) for h in HORIZONS for m in ("linear", "angular")]
+    errors = [(q, h) for h in HORIZONS for q in _QUANTITIES]
+    splits = ("free", "wrench")
     writer.writerow(
         ["hash", "name", "setup", "model", "seed", "data_source", "data_noise", "data_seed"]
         + ["seconds", "commit"]
-        + [f"{m}_{h:g}s" for m, h in errors]
+        + [f"{q}_{h:g}s" for q, h in errors]
+        + [f"observer_force_{s}" for s in splits]
     )
     for r in records:
         data = r["data"] if isinstance(r["data"], dict) else {}
         row = [r["hash"], r["name"], key(r["setup"]), r["model"], r["seed"]]
         row += [data.get("source"), data.get("noise"), data.get("seed"), r["seconds"], r["commit"]]
-        writer.writerow([_cell(v) for v in row + [_error(r, m, h) for m, h in errors]])
+        row += [_error(r, q, h) for q, h in errors]
+        row += [_dig(r, "observer", s, "model", "force") for s in splits]
+        writer.writerow([_cell(v) for v in row])
     return out.getvalue()

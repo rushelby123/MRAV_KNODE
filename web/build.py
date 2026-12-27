@@ -9,10 +9,11 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 
+from knode import runs
 from knode_drone import hexarotor
 from knode_drone.controller import Gains
 from knode_drone.params import DroneParams
-from knode_drone.setup import PRESETS, Setup
+from knode_drone.setup import EXPERIMENTS, PRESETS, Setup
 from knode_drone.thesis import load_thesis_model
 from knode_drone.trajectories import ALTITUDE, MANEUVERS
 
@@ -28,10 +29,18 @@ SCRIPTS = (
     "explainer/drawing.js",
     "explainer/explainer.js",
     "explainer/talk.js",
+    "train.js",
     "app.js",
 )
-# Used until a trained quadrotor model is shipped: its setup is then the default.
-QUADROTOR_EFFECTS = {"air_drag": 0.1, "quadratic_thrust": 1, "saturation": 1, "battery": 1}
+# Setups to start a training from, besides the fixed experiments.
+MORE_SETUPS = {
+    "M": "M: mass and inertia",
+    "G": "G: rotor geometry and coefficients",
+    "MG-2": "MG-2: like MG-1, rotors twice as wrong",
+    "D": "D: air drag and rotor friction",
+    "MGD": "MGD: MG-1 with drag and friction",
+    "perfect": "Hexarotor without errors",
+}
 
 
 def page_data() -> dict:
@@ -53,16 +62,25 @@ def models() -> list[dict]:
     return found
 
 
-def quadrotor_presets(shipped: list[dict]) -> dict:
-    """The first one is the default: the shipped setup without motor lag, if there is one."""
-    found = [m["setup"] for m in shipped if m["setup"]["platform"] == "quadrotor"]
-    plain = [s for s in found if "motor_lag" not in s["effects"]]
-    lagged = [s for s in found if "motor_lag" in s["effects"]]
-    fallback = Setup("quadrotor", effects=QUADROTOR_EFFECTS).to_dict()
-    presets = {"battery": plain[0] if plain else fallback, "perfect": Setup("quadrotor").to_dict()}
+def experiments() -> list[dict]:
+    """The fixed experiments, in the order of the page: the first one is the default."""
+    return [{"id": n, "name": t, "setup": PRESETS[n].to_dict()} for n, t in EXPERIMENTS.items()]
+
+
+def starts(shipped: list[dict]) -> list[dict]:
+    """The other setups a training can start from."""
+    found = [{"id": n, "name": t, "setup": PRESETS[n].to_dict()} for n, t in MORE_SETUPS.items()]
+    found.append(
+        {
+            "id": "quadrotor-perfect",
+            "name": "Quadrotor without errors",
+            "setup": Setup("quadrotor").to_dict(),
+        }
+    )
+    lagged = [m["setup"] for m in shipped if "motor_lag" in m["setup"]["effects"]]
     if lagged:
-        presets["lag"] = lagged[0]
-    return presets | {n: s.to_dict() for n, s in PRESETS.items() if s.platform == "quadrotor"}
+        found.append({"id": "quadrotor-lag", "name": "Battery and slow motors", "setup": lagged[0]})
+    return found
 
 
 def lab_data() -> dict:
@@ -78,9 +96,14 @@ def lab_data() -> dict:
             "gains": Gains().to_dict(),
             "maneuvers": MANEUVERS,
             "altitude": ALTITUDE,
-            "presets": quadrotor_presets(shipped),
         },
-        "presets": {n: s.to_dict() for n, s in PRESETS.items() if s.platform == "hexarotor"},
+        "experiments": experiments(),
+        "starts": starts(shipped),
+        # Of the training flights and of the tests: standard deviations, observer gains, charges.
+        "noise": {"state": runs.NOISE.tolist(), "voltage": runs.VOLTAGE_NOISE},
+        "gains": {"clean": runs.GAINS[0], "noisy": runs.GAINS[1]},
+        "charges": runs.CHARGES,
+        "version": runs.CACHE_VERSION,
         "models": shipped,
     }
 

@@ -12,7 +12,6 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 from types import ModuleType
-from urllib.parse import quote
 
 import pytest
 
@@ -132,7 +131,7 @@ def test_foreign_host_and_origin_are_refused(lab, headers):
                                ("POST", "/api/train", body)):  # fmt: skip
         code, answer, _ = lab.request(method, path, sent, headers)
         assert code == 403 and answer["error"]
-    assert lab.get("/api/jobs/abc")[0] == 404 and not lab.server.jobs.latest
+    assert lab.get("/api/jobs/abc")[0] == 404
 
 
 def test_body_rules(lab):
@@ -217,21 +216,20 @@ def test_run_identifiers_cannot_leave_the_folder(lab, tmp_path):
 def test_train_load_rename_export_and_restart(tmp_path):
     runs = tmp_path / "runs"
     with serving(runs) as lab:
-        assert lab.get(f"/api/model?key={key(SETUP)}&model=linear")[0] == 404
+        assert lab.get("/api/model?hash=000000000000")[0] == 404
+        assert lab.get("/api/model?hash=../secret")[0] == lab.get("/api/model")[0] == 400
         assert lab.get("/api/runs") == (200, [])
         assert lab.get("/api/runs.csv?")[1].startswith('"hash","name"')
         done = lab.finished()
         assert done["state"] == "done" and done["error"] is None
         assert done["progress"]["phase"] == "fake" and done["progress"]["loss"] is None
         identifier = done["hash"]
-        query = f"/api/model?key={quote(key(SETUP))}&model=linear"
-        code, model = lab.get(query)
+        code, model = lab.get(f"/api/model?hash={identifier}")
         assert code == 200 and model["hash"] == identifier and model["nets"] == []
 
         other = lab.finished(noise=1)["hash"]
-        assert lab.get(query)[1]["hash"] == other
-        lab.finished()  # the same setup again: the model just asked for, not the newest file
-        assert lab.get(query)[1]["hash"] == identifier
+        assert other != identifier
+        assert lab.get(f"/api/model?hash={other}")[1]["data"]["noise"] == 1
 
         for name in (1, None, "a\nb", "x" * 101):
             assert lab.request("PATCH", f"/api/runs/{identifier}", {"name": name})[0] == 400
@@ -250,7 +248,9 @@ def test_train_load_rename_export_and_restart(tmp_path):
             "metrics",
             "commit",
             "noise",
+            "version",
         }
+        assert run["version"] == 1  # the fake trainer writes none: a run of the first version
         assert json.loads((runs / identifier / "name.json").read_text()) == {"name": formula}
 
     with serving(runs) as lab:  # a restart finds the old runs
@@ -266,6 +266,8 @@ def test_train_load_rename_export_and_restart(tmp_path):
         assert first["setup"] == key(SETUP) and first["commit"] == "fake"
         assert (first["seed"], first["data_source"], first["data_noise"]) == ("0", "generated", "0")
         assert second["data_noise"] == "1" and first["linear_0.5s"] == "0.2"
+        # What the run does not have is empty: the fake trainer measures no position.
+        assert first["position_0.5s"] == first["observer_force_wrench"] == ""
 
         code, records, headers = lab.request("GET", f"/api/runs.json?hash={other}")
         assert headers["Content-Disposition"] == 'attachment; filename="runs.json"'

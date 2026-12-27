@@ -39,8 +39,8 @@ writeFileSync(preview, readFileSync(preview, "utf8").replace(/<!-- labels[\s\S]*
 // ---------- render ----------
 const entry = `
 import * as THREE from "three";
-import { buildDrone } from "./drone.js";
 import { rotorLayout, setTilt } from "./geometry.js";
+import { studioDrone, studioLights } from "./studio.js";
 
 window.still = ({ camera: c, R, tilt, only, spin, width, height, others }) => {
   const ratio = 2, W = width * ratio, H = height * ratio;
@@ -58,28 +58,9 @@ window.still = ({ camera: c, R, tilt, only, spin, width, height, others }) => {
   camera.updateProjectionMatrix();
 
   setTilt(tilt);
-  const set = (m, color, extra) => { m.color.set(color); Object.assign(m, extra); m.needsUpdate = true; };
-  // tint: the colour of a ghost; without it the light grey drone.
-  const grey = (tint) => {
-    const model = buildDrone("hexarotor", { color: "#ffffff" });
-    model.group.traverse((o) => {
-      const m = o.material;
-      if (!m) return;
-      if (m.isMeshStandardMaterial) {
-        const was = m.color.getHex();
-        const shade = was === 0x1b1f24 ? 0xaab1b9 : was === 0x9aa3ad ? 0xc6cbd1 : was === 0x14171b ? 0x848c96 : 0xe4e7ea;
-        set(m, tint ?? shade, { roughness: 0.6, metalness: 0, transparent: false, opacity: 1, depthWrite: true });
-      } else if (m.map) o.visible = false; // the blur disc: no fill
-      else if (tint) o.visible = false; // the rings of a ghost are drawn in SVG
-      else set(m, 0x8f98a3, { opacity: 0.4 }); // the rim: a very light ring
-      o.castShadow = o.receiveShadow = !m.transparent && only === null; // no shadow stripes close up
-    });
-    return model;
-  };
+  // Close up: thinner rings, and no shadow stripes.
+  const grey = (tint) => studioDrone("hexarotor", { tint, rings: only === null ? 0.0016 : 0.0007, shadows: only === null });
   const model = grey();
-  // Thinner rings than in the flying scene.
-  const thin = new THREE.TorusGeometry(0.1428, only === null ? 0.0016 : 0.0007, 6, 160);
-  model.group.traverse((o) => o.geometry?.type === "TorusGeometry" && (o.geometry = thin));
   model.spin(spin.map((a) => (a * Math.PI) / 180), []);
 
   if (only !== null) {
@@ -100,9 +81,8 @@ window.still = ({ camera: c, R, tilt, only, spin, width, height, others }) => {
   body.add(model.group);
 
   const scene = new THREE.Scene();
-  scene.add(body, new THREE.HemisphereLight(0xffffff, 0x69727d, 1.9));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.8);
-  sun.position.set(1.2, -0.9, 2.6);
+  const { sky, sun } = studioLights();
+  scene.add(body, sky);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -0.8, right: 0.8, top: 0.8, bottom: -0.8, near: 0.5, far: 6 });
@@ -127,7 +107,6 @@ window.still = ({ camera: c, R, tilt, only, spin, width, height, others }) => {
     scene.remove(body);
     for (const other of others.filter((o) => o.tint)) {
       const ghost = grey(other.tint);
-      ghost.group.traverse((o) => o.geometry?.type === "TorusGeometry" && (o.visible = false));
       ghost.spin(spin.map((a) => (a * Math.PI) / 180), []);
       const holder = place(ghost.group, other);
       scene.add(holder);

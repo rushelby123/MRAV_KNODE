@@ -95,18 +95,20 @@ function drawDrone(ctx, project, drone, platform) {
   });
 }
 
-export function drawSimple(ctx, panels, size, platform) {
+export function drawSimple(ctx, panels, size, platform, look) {
+  const studio = look === "studio"; // no field, no ground
   ctx.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
+  if (studio) ctx.clearRect(0, 0, size.width, size.height);
   for (const panel of panels) {
     ctx.save();
     ctx.beginPath();
     ctx.rect(panel.x, panel.y, panel.w, panel.h);
     ctx.clip();
-    drawField(ctx, panel.project, panel);
+    if (!studio) drawField(ctx, panel.project, panel);
     for (const drone of panel.drones) {
       // Ground mark below the drone, so that its height can be read.
       const [x, y] = drone.state.pos;
-      if (!drone.ghost) {
+      if (!drone.ghost && !studio) {
         path(ctx, panel.project, circle([x, y, 0], [1, 0, 0], [0, 1, 0], 0.4), true);
         ctx.fillStyle = "rgba(0,0,0,0.25)";
         ctx.fill();

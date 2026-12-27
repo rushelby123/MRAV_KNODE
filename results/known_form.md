@@ -16,8 +16,8 @@ the validation flights. This comparison was added after the final review.
 | Least squares + V·u | 0.12 | 1 | 0.1 | 0.11 |
 | Least squares + u² and V·u | 0.053 | 0.22 | 0.017 | 0.015 |
 | **Least squares + (V·u)²** | 0.052 | 0.2 | 0.014 | 0.013 |
-| Linear + network | 0.049 ± 0.0008 | 0.27 ± 0.02 | 0.024 ± 0.002 | 0.025 ± 0.002 |
-| Paper network | 0.055 ± 0.001 | 0.32 ± 0.03 | 0.033 ± 0.001 | 0.033 ± 0.001 |
+| Linear + network | 0.047 ± 2e-05 | 0.25 ± 0.006 | 0.018 ± 0.0003 | 0.018 ± 0.0003 |
+| Paper network | 0.046 ± 0.0002 | 0.22 ± 0.005 | 0.016 ± 0.001 | 0.016 ± 0.002 |
 
 ## Battery, no motor lag: with external wrench
 
@@ -28,8 +28,8 @@ the validation flights. This comparison was added after the final review.
 | Least squares + V·u | 0.15 | 1.6 | 0.13 | 0.14 |
 | Least squares + u² and V·u | 0.053 | 0.25 | 0.02 | 0.019 |
 | **Least squares + (V·u)²** | 0.05 | 0.19 | 0.012 | 0.013 |
-| Linear + network | 0.055 ± 0.001 | 0.35 ± 0.03 | 0.036 ± 0.002 | 0.036 ± 0.003 |
-| Paper network | 0.066 ± 0.004 | 0.43 ± 0.06 | 0.049 ± 0.006 | 0.049 ± 0.005 |
+| Linear + network | 0.048 ± 0.0004 | 0.25 ± 0.01 | 0.02 ± 0.002 | 0.02 ± 0.001 |
+| Paper network | 0.048 ± 0.0004 | 0.24 ± 0.01 | 0.021 ± 0.0009 | 0.021 ± 0.001 |
 
 ## Battery and motor lag, drag 0.1, with the learned motor states: free flight
 
@@ -40,8 +40,8 @@ the validation flights. This comparison was added after the final review.
 | Least squares + V·u | 0.13 | 1.1 | 0.11 | 0.12 |
 | Least squares + u² and V·u | 0.057 | 0.26 | 0.027 | 0.027 |
 | **Least squares + (V·u)²** | 0.057 | 0.24 | 0.025 | 0.025 |
-| Linear + network | 0.051 ± 0.0006 | 0.3 ± 0.005 | 0.03 ± 0.001 | 0.032 ± 0.002 |
-| Paper network | 0.058 ± 0.002 | 0.33 ± 0.02 | 0.04 ± 0.002 | 0.041 ± 0.002 |
+| Linear + network | 0.05 ± 0.0009 | 0.28 ± 0.005 | 0.027 ± 0.001 | 0.028 ± 0.002 |
+| Paper network | 0.05 ± 0.0008 | 0.29 ± 0.02 | 0.028 ± 0.002 | 0.029 ± 0.002 |
 
 ## Battery and motor lag, drag 0.1, with the learned motor states: with external wrench
 
@@ -52,8 +52,8 @@ the validation flights. This comparison was added after the final review.
 | Least squares + V·u | 0.16 | 1.8 | 0.15 | 0.15 |
 | Least squares + u² and V·u | 0.056 | 0.27 | 0.026 | 0.026 |
 | **Least squares + (V·u)²** | 0.054 | 0.22 | 0.018 | 0.02 |
-| Linear + network | 0.058 ± 0.0006 | 0.34 ± 0.01 | 0.038 ± 0.002 | 0.038 ± 0.002 |
-| Paper network | 0.071 ± 0.004 | 0.5 ± 0.05 | 0.054 ± 0.005 | 0.054 ± 0.004 |
+| Linear + network | 0.055 ± 0.001 | 0.33 ± 0.02 | 0.032 ± 0.002 | 0.034 ± 0.002 |
+| Paper network | 0.055 ± 0.002 | 0.33 ± 0.02 | 0.035 ± 0.003 | 0.035 ± 0.003 |
 
 ## Battery and motor lag, drag 0.002, with the learned motor states: free flight
 
@@ -64,8 +64,8 @@ the validation flights. This comparison was added after the final review.
 | Least squares + V·u | 0.081 | 1.4 | 0.088 | 0.14 |
 | Least squares + u² and V·u | 0.055 | 0.37 | 0.02 | 0.03 |
 | **Least squares + (V·u)²** | 0.054 | 0.32 | 0.017 | 0.024 |
-| Linear + network | 0.05 ± 0.0006 | 0.62 ± 0.03 | 0.039 ± 0.001 | 0.055 ± 0.003 |
-| Paper network | 0.051 ± 0.0004 | 0.58 ± 0.03 | 0.035 ± 0.001 | 0.053 ± 0.001 |
+| Linear + network | 0.046 ± 0.0004 | 0.42 ± 0.02 | 0.023 ± 0.001 | 0.035 ± 0.002 |
+| Paper network | 0.052 ± 0.003 | 0.4 ± 0.01 | 0.02 ± 0.0003 | 0.035 ± 0.002 |
 
 ## Battery and motor lag, drag 0.002, with the learned motor states: with external wrench
 
@@ -76,7 +76,7 @@ the validation flights. This comparison was added after the final review.
 | Least squares + V·u | 0.1 | 2.5 | 0.14 | 0.28 |
 | Least squares + u² and V·u | 0.055 | 0.74 | 0.036 | 0.087 |
 | **Least squares + (V·u)²** | 0.053 | 0.7 | 0.033 | 0.083 |
-| Linear + network | 0.06 ± 0.0009 | 1.3 ± 0.03 | 0.073 ± 0.002 | 0.14 ± 0.002 |
-| Paper network | 0.061 ± 0.0007 | 1.3 ± 0.07 | 0.07 ± 0.002 | 0.14 ± 0.009 |
+| Linear + network | 0.049 ± 0.0006 | 0.76 ± 0.05 | 0.04 ± 0.002 | 0.083 ± 0.005 |
+| Paper network | 0.054 ± 0.001 | 0.79 ± 0.006 | 0.04 ± 0.0005 | 0.093 ± 0.001 |
 
 Slowest fit: 0.1 s, without generating the flights.

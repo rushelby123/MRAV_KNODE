@@ -72,7 +72,9 @@ def published() -> list[tuple]:
     lab = json.loads((RESULTS / "lab.json").read_text())["quadrotor"]["runs"]
     rows = {
         label: {
-            split: [r["metrics"][split]["model"] for r in lab if r["model"] == model]
+            split: [
+                r["metrics"][split]["model"] for r in lab if r["model"] == model and not r["noise"]
+            ]
             for split in ("free", "wrench")
         }
         for model, label in (("linear+network", "Linear + network"), ("paper", "Paper network"))

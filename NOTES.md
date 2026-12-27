@@ -27,16 +27,20 @@
 - The noise of real sensors, with its own choice of gain, and sudden contacts under noise: here the noise is independent
   from sample to sample, and the pushes are smooth and last 2 s.
 
-**The page as a companion to a talk.** Fourteen screens and the simulator, from the problem to the wrench. Each has a
-sentence, a figure and an equation; everything else is in the Notes of the screen. `Present` starts the talk: arrows, space
-or a remote move on, `N` opens the notes, `D` changes theme, Escape leaves. The GIF and the MP4 of the README show the same
-two flights as screens 12 and 14. On a phone the two longest equations scroll sideways, and some screens scroll down. Not
-tried: a real remote, a projector, a real phone.
+**The page as a companion to a talk.** Fourteen screens from the problem to the wrench, then the simulator (15) and a
+closing screen (16). Each has a sentence, a figure and an equation; everything else is in the Notes of the screen. `Present`
+offers two paths: seven screens in about 5 minutes, or all of them in about 15. In the short one the others are backup. Its
+screens are those marked `data-short` in `web/explainer/sections.html`. Arrows, space or a remote move on. `O` opens the
+overview, where a number and Enter jump to a screen, and `B` returns to the point left. `N` opens the notes, `D` changes
+theme, `?` lists the keys, Escape leaves. The GIF and the MP4 of the README show the same two flights as screens 12 and 14. On
+a phone the two longest equations scroll sideways, and some screens scroll down. Not tried: a real remote, a projector, a
+real phone, either path against a clock.
 
 **Open the page**: open `web/index.html`, or run `uv run knode-lab` to train. Rebuild it with
-`uv run python web/build.py`. After a change to `results/talk.json`
+`uv run python web/build.py`. After a change to the screens run, in this order, `web/explainer/build.mjs`, `web/build.py`,
+`web/explainer/thumbs.mjs` (the pictures of the overview) and `web/build.py` again. After a change to `results/talk.json`
 run `node web/scene/still.mjs` too, because the ghosts of screens 7 and 9 are rendered from it. `web/explainer/check.mjs`
-checks the page and the whole talk in Chrome.
+checks the page and both paths of the talk in Chrome.
 
 ## Thesis code, to check with Gabriele
 
@@ -267,6 +271,10 @@ This project starts from the choices of the paper.
 - **Separate branches** for translation and rotation: optional in the library. The results suggest
   leaving rotation to the physics as long as the motor lag is not modelled.
 - **Name**: `knode` is provisional.
+- **Closing screen of the talk**: a line on your own contribution and the contacts are missing. They have to come from you.
+- **Table II of the paper**: how are force and torque combined? `paper/KNODE/table.py` takes the norm of the six components, N
+  and N m together, and adds the tests of a scenario without averaging them. But its models and tests are not those of the
+  table. Screen 14 says "84% lower": 435.0 and 69.2 are the sums of the four scenarios of MG-1, for MO and NeMO with α = 50.
 - **Repository**: the library lives in `MRAV_KNODE` on a branch; the paper code is in `paper/`.
 
 ## Simulators

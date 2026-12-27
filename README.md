@@ -20,7 +20,8 @@ uv run pytest
 ## Open the page
 
 Download [`web/index.html`](web/index.html) and open it: no server, no network. Fourteen screens explain the method, one
-idea each, and `Present` shows them as a talk. They end in a simulator with three tabs:
+idea each. `Present` shows them as a talk of about 5 or 15 minutes, and `?` lists its keys. A simulator follows, with
+three tabs:
 
 - **Predict.** The real drone and the models start together and get the same commands. Who stays with it?
 - **Estimate the wrench.** Push the drone, and compare what the classical observer and the learned one report.

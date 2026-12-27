@@ -29,3 +29,10 @@
   error of every test flight, and the shipped models on new flights (`results/new_flights.md`).
 - Added the training on flights recorded with a simulated motion capture (`results/motion_capture.md`).
 - README: the two uses of the model, the results of the present training, and where the method stops.
+- With noisy sensors each observer has a gain of its own, chosen on validation flights with pushes: 1/s for MO, 3/s for NeMO
+  (`results/noise_gain.md`). Scores and simulator use them.
+- The talk has a short path of seven screens and a full one, an overview of all screens, a key that returns to the point left,
+  and a closing screen.
+- Corrected screens: the gap between two drones is a distance in cm, no longer `phi`; missing and learned residual have a strip
+  with their difference; the result of the paper is told as a percentage.
+- New GIF and MP4: a free run, then the wrench.

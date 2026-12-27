@@ -1,8 +1,8 @@
 # Progress of the KNODE lab
 
-Plans: the lab, then the page as a companion to a talk, then the two uses of the model (last section). Contracts:
-`docs/interfaces.md`. The sections down to "Final review" tell the first version of the lab: their numbers are those of the
-first training. The present ones are in `results/`.
+Plans: the lab, then the page as a companion to a talk, then the two uses of the model, then the version of the talk for an
+interview (last section). Contracts: `docs/interfaces.md`. The sections down to "Final review" tell the first version of the
+lab: their numbers are those of the first training. The present ones are in `results/`.
 
 | Wave | State |
 |---|---|
@@ -101,8 +101,8 @@ first training. The present ones are in `results/`.
 | 4. Three tabs, experiment cards, read-only parameters | done |
 | 5. Screens 12 to 14: free run, observer, wrench | done |
 | Stop: the author looks at screens 12 and 14 | done, approved |
-| 6. GIF and MP4: free run, then the wrench | open: the README still shows the first version |
-| 7. README and final check | README done, its table is tested against `results/lab.json`; the final check is open |
+| 6. GIF and MP4: free run, then the wrench | done: the two flights of screens 12 and 14 |
+| 7. README and final check | README done, its table is tested against `results/lab.json`; final check with that of the interview version |
 
 ### The independent check of step 2
 
@@ -123,3 +123,13 @@ weights came out identical. What it found, measured again here before correcting
 - "15 to 20%" for the gain of the fine-tuning had no source. It is 21 to 24%, in `training_recipe.md`.
 
 Not covered: the simulator itself, and screens 12 to 14, which were written after the copy that was checked.
+
+## Interview version of the talk
+
+| Step | State |
+| --- | --- |
+| 1. Corrections of screens 6 to 9, 14 and 15 | done |
+| 2. Short path, overview, closing screen | done; a line on the author's contribution and the contacts are missing |
+| 3. Gains with noisy sensors, chosen on validation flights | done: `results/noise_gain.md`, scores, simulator and notes |
+| 4. Questions page | written; the author decides whether it goes into the public repository |
+| 5. Final check: arrows only, then an independent reviewer | open |

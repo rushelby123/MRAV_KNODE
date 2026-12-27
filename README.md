@@ -1,6 +1,6 @@
 # knode
 
-![A simulated hexarotor. Left to the same commands, the physics model leaves the real drone and the corrected one stays with it. Then the drone is pushed, and the estimated push is compared with the true one](docs/images/lab.gif)
+![Simulation of a hexarotor in two parts. From one start and with the same thrusts, the physics model ends 3.36 m from the real drone after 2 s, and the learned model stays on it. Then, while nobody pushes, the classical observer reports a force that does not exist and NeMO reports none; during a push of 4 N NeMO follows it](docs/images/lab.gif)
 
 Take an imperfect physics model and some logs, and learn only the part that is missing:
 

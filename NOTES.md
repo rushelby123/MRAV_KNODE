@@ -29,9 +29,9 @@
 
 **The page as a companion to a talk.** Fourteen screens and the simulator, from the problem to the wrench. Each has a
 sentence, a figure and an equation; everything else is in the Notes of the screen. `Present` starts the talk: arrows, space
-or a remote move on, `N` opens the notes, `D` changes theme, Escape leaves. The GIF and the MP4 of the README are older: they
-have the first colours of the page, and still show the ghosts next to the estimated push. On a phone the two longest
-equations scroll sideways, and some screens scroll down. Not tried: a real remote, a projector, a real phone.
+or a remote move on, `N` opens the notes, `D` changes theme, Escape leaves. The GIF and the MP4 of the README show the same
+two flights as screens 12 and 14. On a phone the two longest equations scroll sideways, and some screens scroll down. Not
+tried: a real remote, a projector, a real phone.
 
 **Open the page**: open `web/index.html`, or run `uv run knode-lab` to train. Rebuild it with
 `uv run python web/build.py`. After a change to `results/talk.json`

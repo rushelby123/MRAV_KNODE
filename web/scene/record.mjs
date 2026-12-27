@@ -12,12 +12,17 @@ const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || "playwright-core");
 const images = here("../../docs/images/");
 
-// Each clip: [run, from, to] in seconds of simulated time. Clips are joined by a dip of `fade`
-// seconds, to black and back, so that two texts are never on top of each other; the GIF also
+// Each clip shows one kind of picture: the seconds `from` to `to` of its flight, in real time,
+// standing still `lead` seconds before and `hold` seconds after. Clips are joined by a dip of
+// `fade` seconds, to white and back, so that two texts are never on top of each other; the GIF also
 // joins its end to its start, so that the loop has no cut.
+const free = { kind: "free", from: 0, to: 2 };
+const between = { kind: "between", from: 0, to: 0 };
 const OUTPUTS = {
-  gif: { fps: 10, fade: 0.3, loop: true, clips: [["free", 2.0, 4.0], ["push", 1.0, 6.0]] },
-  mp4: { fps: 30, fade: 0.4, loop: false, clips: [["free", 0, 6.0], ["push", 0.4, 6.5]] },
+  gif: { fps: 10, fade: 0.3, loop: true, clips: [
+    { ...free, lead: 0.3, hold: 1.8 }, { ...between, hold: 2 }, { kind: "push", from: 1, to: 5, lead: 0.3, hold: 0.6 }] },
+  mp4: { fps: 30, fade: 0.4, loop: false, clips: [
+    { ...free, lead: 0.8, hold: 3 }, { ...between, hold: 3 }, { kind: "push", from: 0.5, to: 5.5, lead: 0.4, hold: 2.5 }] },
 };
 
 const ffmpeg = (...args) => execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", ...args], { stdio: "inherit" });
@@ -44,12 +49,12 @@ async function shoot(kind, t, path) {
   if (path) await page.screenshot({ path });
 }
 
-// The frames of one clip. The camera follows from the first one.
-async function clip(dir, name, [kind, from, to], fps) {
+// The frames of one clip. The rotors turn with the clock, not with the flight.
+async function clip(dir, name, { kind, from, to, lead = 0, hold = 0 }, fps) {
   clock += 10;
-  const count = Math.round((to - from) * fps);
+  const count = Math.round((lead + to - from + hold) * fps);
   for (let k = 0; k < count; k++) {
-    await shoot(kind, from + k / fps, png(dir, name, k));
+    await shoot(kind, Math.min(to, Math.max(from, from + k / fps - lead)), png(dir, name, k));
     clock += 1 / fps;
   }
   return count;
@@ -62,7 +67,8 @@ function assemble(dir, { fps, fade, loop }, counts) {
   const mix = (a, b) => {
     for (let k = 0; k < n; k++) {
       const w = (k + 1) / (n + 1);
-      ffmpeg("-i", a(k), "-i", b(k), "-filter_complex", `[0]format=rgb24[a];[1]format=rgb24[b];[a][b]blend=all_expr='A*${Math.max(0, 1 - 2 * w)}+B*${Math.max(0, 2 * w - 1)}'`, "-frames:v", "1", png(dir, "out", out++));
+      const dip = w < 0.5 ? `A+(255-A)*${2 * w}` : `B+(255-B)*${2 - 2 * w}`;
+      ffmpeg("-i", a(k), "-i", b(k), "-filter_complex", `[0]format=rgb24[a];[1]format=rgb24[b];[a][b]blend=all_expr='${dip}'`, "-frames:v", "1", png(dir, "out", out++));
     }
   };
   counts.forEach((count, i) => {
@@ -79,7 +85,7 @@ function assemble(dir, { fps, fade, loop }, counts) {
 if (process.argv[2] === "stills") {
   const dir = process.argv[3];
   mkdirSync(dir, { recursive: true });
-  for (const [kind, t] of [["free", 2.5], ["free", 4.3], ["push", 1.8], ["push", 3.9], ["push", 5.2]]) {
+  for (const [kind, t] of [["free", 0], ["free", 1], ["free", 2], ["between", 0], ["push", 1.8], ["push", 2.75], ["push", 5]]) {
     clock += 10;
     await shoot(kind, t, `${dir}/${kind}-${t}.png`);
   }
@@ -95,8 +101,8 @@ if (process.argv[2] === "stills") {
     const file = `${images}lab.${format}`;
     if (format === "gif") {
       ffmpeg(...input, "-filter_complex",
-        // A light temporal denoise and no dithering keep the moving grass small enough.
-        "scale=800:450:flags=lanczos,hqdn3d=4:3:0:0,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=none:diff_mode=rectangle",
+        // The camera stands still: without dithering only what moves is stored again.
+        "scale=800:450:flags=lanczos,split[a][b];[a]palettegen=max_colors=192[p];[b][p]paletteuse=dither=none:diff_mode=rectangle",
         "-loop", "0", file);
     } else {
       ffmpeg(...input, "-c:v", "libx264", "-preset", "slow", "-crf", "21", "-pix_fmt", "yuv420p", "-movflags", "+faststart", file);

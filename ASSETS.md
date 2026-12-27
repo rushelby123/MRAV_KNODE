@@ -19,7 +19,7 @@ All are made by the project code from simulated data. Nothing is filmed or downl
 
 | File | Made by | Data |
 | --- | --- | --- |
-| `lab.gif`, `lab.mp4` | `node web/scene/record.mjs` | runs written by `web/scene/runs.py`: hexarotor, preset MG-1, no sensor noise, learned model `web/models/MG-1.linear+network.json` |
+| `lab.gif`, `lab.mp4` | `node web/scene/record.mjs` | the two flights of screens 12 and 14 of the web page (`web/explainer/flights.js`), from the page data written by `web/scene/runs.py`: hexarotor, first fixed experiment (wrong parameters), no sensor noise |
 | `scene-*.jpg` | `node web/scene/check.mjs --shots` | `tests/data/trajectory_wrench.json` (thesis network) |
 
 The text in the images uses the fonts of the machine that draws them; no font file is shipped.

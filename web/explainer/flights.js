@@ -102,11 +102,13 @@ const Flights = (() => {
       return film;
     };
     new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) get(); }, { rootMargin: "300px" }).observe(host);
+    // In view: most of the drawing or, in a low window, most of the window.
+    const inView = (e) => e.intersectionRatio >= 0.7 || e.intersectionRect.height >= 0.7 * innerHeight;
     new IntersectionObserver((entries) => {
-      if (seen || talking() || !entries.some((e) => e.isIntersecting)) return;
+      if (seen || talking() || !entries.some(inView)) return;
       seen = true;
       whole(get());
-    }, { threshold: 0.7 }).observe(host);
+    }, { threshold: [0.3, 0.4, 0.5, 0.6, 0.7] }).observe(host);
     return () => { seen = true; return get(); };
   }
   const picture = (film, t) => film[Math.min(film.length - 1, Math.round(t / (film[1].t - film[0].t)))];

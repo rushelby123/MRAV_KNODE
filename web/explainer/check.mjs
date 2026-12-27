@@ -90,6 +90,16 @@ await Promise.all(["no-preference", "reduce"].map(async (reducedMotion) => {
   await next();
   expect("the numbers come", await shown("#wrench .scores"), "they do not show");
   await page.close();
-}));
+}).concat((async () => {
+  // In a window lower than the drawing, such as a phone on its side, scrolling starts them too.
+  const page = await browser.newPage({ viewport: { width: 740, height: 320 } });
+  await page.goto(url);
+  for (const [id, end] of [["fig-predict", "away"], ["fig-wrench", "push"]]) {
+    await page.evaluate((i) => document.getElementById(i).scrollIntoView({ block: "center", behavior: "instant" }), id);
+    const plays = page.waitForFunction(([i, w]) => [...document.querySelectorAll(`#${i} .word`)].some((n) => n.textContent.endsWith(w)), [id, end], { timeout: 20000 });
+    await plays.catch(() => problems.push(`740x320: ${id} does not play`));
+  }
+  await page.close();
+})()));
 await browser.close();
 if (problems.length) { console.error([...new Set(problems)].join("\n")); process.exitCode = 1; } else console.log("no problem found");

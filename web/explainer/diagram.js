@@ -6,8 +6,7 @@
 //   Diagram.create(host, data, math, {view}) -> {select, setSwitch, destroy}
 //
 // Every block, wire, label and region carries data-step, so that the page can hide what comes
-// later. After each redraw the host gets "diagramdrawn"; when the switch changes, "diagramswitch"
-// with detail "mo" or "nemo". Listen before create() to catch the first drawing.
+// later. After each redraw the host gets "diagramdrawn": listen before create() to catch the first.
 //
 // Block kinds: block, integrator, store (cylinder), mux (bar), sum (circle), gain (triangle) and
 // switch. Gain and switch point right, or down with "dir": "down" in the layout. A block is drawn
@@ -360,7 +359,6 @@ const Diagram = (() => {
       if (!(state in SWITCH) || next === learned || !view.blocks.some((b) => b.kind === "switch")) return;
       learned = next;
       draw();
-      element.dispatchEvent(new CustomEvent("diagramswitch", { detail: state }));
     }
     // Click, Enter or Space: the switch switches, anything else opens its panel.
     function activate(id) {

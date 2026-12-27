@@ -293,7 +293,7 @@ def test_the_switch_cuts_the_learned_branch_only():
     for layout in ("wide", "tall"):
         assert "words" in DATA["views"]["observer"]["layouts"][layout]["blocks"]["switch"]
     code = (EXPLAINER / "diagram.js").read_text()
-    for text in ("MO: without the learned part", "NeMO: with it", "diagramswitch", "diagramdrawn"):
+    for text in ("MO: without the learned part", "NeMO: with it", "diagramdrawn"):
         assert text in code
 
 

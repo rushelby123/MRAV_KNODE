@@ -2,10 +2,12 @@
 
 import importlib.util
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from knode import runs
@@ -128,3 +130,39 @@ def test_a_wrong_mass_scales_the_estimated_push():
         real = mass + setup.effect("payload")
         assert ghosts == 0  # no predictions in this test
         assert estimate == pytest.approx(4 * believed / real, rel=0.01)
+
+
+@needs_node
+def test_the_notes_of_the_last_screen_describe_its_flight():
+    """Screen 14 of the explanation: the numbers in its notes, against the flight it shows."""
+    film = (ROOT / "web/explainer/flights.js").read_text()
+    quiet, pushed, push = re.search(
+        r"QUIET = ([\d.]+), PUSHED = ([\d.]+), PUSH = \[(\d+), 0, 0\]", film
+    ).groups()
+    code = """
+      const Lab = require('./web/lab.js'), {d, setup, models, quiet, end, push} = JSON.parse(require('fs').readFileSync(0));
+      const run = Lab.createRun({params: d.params, gains: d.gains, altitude: d.altitude, axes: d.maneuvers.hover,
+                                 setup, test: 'wrench', gain: 100, models});
+      const until = (t) => { while (run.t < t - 1e-9) run.step(); return structuredClone(run.estimates); };
+      const before = until(quiet);
+      for (let t = quiet; t < end; t += 0.9) run.pushNow({start: t, duration: 1.2, wrench: [push, 0, 0, 0, 0, 0]});
+      console.log(JSON.stringify([before, until(end)]));
+    """  # noqa: E501
+    trained, setup = models("wrong-parameters", 0), PRESETS["wrong-parameters"]
+    case = {"d": DATA["hexarotor"], "setup": setup.to_dict(), "push": float(push)}
+    case |= {"quiet": float(quiet), "end": float(quiet) + float(pushed)}
+    case["models"] = {"learned": trained["paper"], "linear": trained["linear"]}
+    before, after = node(code, case)
+    html = (ROOT / "web/explainer/dist/explainer.html").read_text()
+    notes = html[html.index('<section id="wrench"') :]
+
+    assert np.linalg.norm(before["learned"][:3]) < 0.05
+    phantom, params = np.linalg.norm(before["physics"][:3]), DATA["hexarotor"]["params"]
+    weight = -setup.errors["mass"] * params["mass"] * 9.81
+    assert f"For {quiet} s nobody pushes, and MO reports a force of {phantom:.1f} N" in notes
+    assert f"The wrong mass alone would make it {weight:.1f} N" in notes
+    assert f"takes {weight - phantom:.1f} N away" in notes
+    assert f"somebody pushes with {push} N along x" in notes
+    # Hovering, the drone stays level: the third component is the vertical one.
+    assert f"also adds {after['learned'][2]:.1f} N upwards" in notes
+    assert abs(after["linear"][2]) < 0.05

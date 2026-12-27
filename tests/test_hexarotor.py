@@ -19,7 +19,7 @@ from knode_drone.learning import to_trajectory
 from knode_drone.platforms import _QuadrotorModel, fly_setup, make_model_dynamics, make_real, pulses
 from knode_drone.recorded import load_recorded
 from knode_drone.residuals import residual_function, twist_errors
-from knode_drone.rigid import matrix_to_quat, rigid_body, to_body, to_world
+from knode_drone.rigid import matrix_to_quat, normalize, rigid_body, to_body, to_world
 from knode_drone.rotations import quat_to_matrix
 from knode_drone.setup import EFFECTS, PRESETS, Setup, key, run_hash
 from knode_drone.thesis import load_thesis_model
@@ -168,6 +168,22 @@ def test_perfect_setup_equals_the_model():
         for u in flight.command[:-1]:
             x = f.step(x, u)
         assert np.abs(x - flight.state[-1]).max() < tolerance
+
+
+def test_euler_alone_would_miss_by_centimetres():
+    """Why Runge-Kutta: 2 s ahead, with the exact parameters, and one step per sample for both."""
+    exact, dt = make_model_dynamics(PRESETS["perfect"]), 0.004
+    missed = {}
+    for name in ("circle", "eight", "aggressive"):
+        flight = fly_setup(PRESETS["perfect"], name, 3.1)
+        euler = rk4 = fine = flight.state[250]
+        for u in flight.command[250:750]:
+            euler, rk4 = normalize(euler + dt * exact(euler, u)), exact.step(rk4, u, dt=dt)
+            for _ in range(4):
+                fine = exact.step(fine, u, dt=dt / 4)
+        missed[name] = [np.linalg.norm((x - fine)[:3]) for x in (euler, rk4)]
+    assert [missed[n][0] for n in missed] == pytest.approx([0.013, 0.025, 0.038], rel=0.02)
+    assert max(m[1] for m in missed.values()) < 1e-7
 
 
 def test_errors_change_only_the_model_and_effects_only_the_drone():

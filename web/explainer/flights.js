@@ -2,6 +2,7 @@
 // by the code of the simulator, on its first experiment and with the models the page ships. The
 // drones are the 3D scene in the look of the drawings; lines and words are SVG over it. In the page
 // a film plays once, when it comes into view, then stands still. In a talk it moves only at a key.
+// The video of the README (web/scene/video.html) shows the same two flights in the full 3D scene.
 const Flights = (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
@@ -11,7 +12,7 @@ const Flights = (() => {
   const PER_NEWTON = 0.13; // m of arrow
   const COLOR = { real: "var(--ink)", physics: "var(--physics)", learned: "var(--learned)", gap: "var(--residual)" };
   const TINT = { real: "#1b1f24", physics: "#b4500f", learned: "#1a5fc4" }; // of the 3D drones, in both themes
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const reduced = typeof matchMedia === "undefined" ? { matches: true } : matchMedia("(prefers-reduced-motion: reduce)");
   const talking = () => document.body.classList.contains("talk");
   const size = (v) => Math.hypot(v[0], v[1], v[2]);
 
@@ -24,7 +25,8 @@ const Flights = (() => {
       models: { learned: models.paper, linear: models.linear },
     });
   }
-  // One picture every 8 ms: {t, drones: {key: state for the scene}, forces: {key: world vector, N}}.
+  // One picture every 8 ms: {t, drones: {key: state for the scene}, wrenches: {key: body frame, N and
+  // N m}, forces: {key: world vector, N}}.
   function record(run, seconds) {
     const { params } = DATA[DATA.experiments[0].setup.platform];
     const drone = (x, thrust) => ({ pos: x.slice(0, 3), quat: x.slice(6, 10), rotors: thrust.map((f) => Math.sqrt(Math.max(f, 0) / params.c_f)) });
@@ -32,10 +34,12 @@ const Flights = (() => {
     const keep = () => {
       const { state, thrust } = run.real, turn = Drawing.fromQuaternion(state.slice(6, 10));
       const world = (w) => turn.map((row) => row[0] * w[0] + row[1] * w[1] + row[2] * w[2]);
+      const wrenches = Object.fromEntries(Object.entries({ real: run.wrench, ...run.estimates }).map(([key, w]) => [key, [...w]]));
       pictures.push({
         t: run.t,
         drones: { real: drone(state, thrust), ...Object.fromEntries(run.ghosts.map((g) => [g.key, drone(g.state, g.command)])) },
-        forces: Object.fromEntries(Object.entries({ real: run.wrench, ...run.estimates }).map(([key, w]) => [key, world(w)])),
+        wrenches,
+        forces: Object.fromEntries(Object.entries(wrenches).map(([key, w]) => [key, world(w)])),
       });
     };
     keep();
@@ -44,6 +48,18 @@ const Flights = (() => {
       if (run.k % 2 === 0 || run.stopped) keep();
     }
     return pictures;
+  }
+  // From one start, with the same thrusts.
+  function flyFree() {
+    const run = start("free", "circle");
+    return { run, film: record(run, RUN) };
+  }
+  // Nobody pushes for QUIET seconds, then a steady push for PUSHED: each piece of it begins while the
+  // one before ends, and together they are constant.
+  function flyPushed() {
+    const run = start("wrench", "hover"), end = QUIET + PUSHED;
+    for (let t = QUIET; t < end; t += 0.9) run.pushNow({ start: t, duration: 1.2, wrench: [...PUSH, 0, 0, 0] });
+    return { run, film: record(run, end) };
   }
 
   // ---------- the stage and the player ----------
@@ -115,7 +131,7 @@ const Flights = (() => {
 
   // ---------- use 1: a free run from one start, with the same thrusts ----------
   function makeRun(fig) {
-    const run = start("free", "circle"), film = record(run, RUN), end = film[film.length - 1];
+    const { run, film } = flyFree(), end = film[film.length - 1];
     const path = Object.fromEntries(["real", "physics", "learned"].map((key) => [key, film.map((p) => p.drones[key].pos)]));
     const made = stage(fig, { drones: ["real", "physics", "learned"], points: Object.values(path).flat(), margin: 0.72, azimuth: -90, elevation: 14 });
     const { scene, at } = made;
@@ -151,10 +167,7 @@ const Flights = (() => {
 
   // ---------- use 2: nobody pushes, then somebody does ----------
   function makePush(fig, host) {
-    const run = start("wrench", "hover"), end = QUIET + PUSHED;
-    // A steady push: each piece begins while the one before ends, and together they are constant.
-    for (let t = QUIET; t < end; t += 0.9) run.pushNow({ start: t, duration: 1.2, wrench: [...PUSH, 0, 0, 0] });
-    const film = record(run, end), centre = film[0].drones.real.pos;
+    const { film } = flyPushed(), end = QUIET + PUSHED, centre = film[0].drones.real.pos;
     // In view: the drone, and the arrows of MO, down and to the right.
     const around = [[-0.5, 0, 0.2], [0.62, 0, -0.55]].map((d) => centre.map((v, k) => v + d[k]));
     const made = stage(fig, { drones: ["real"], points: around, margin: 0.12, nearest: 1.4, azimuth: -72, elevation: 20 });
@@ -219,5 +232,7 @@ const Flights = (() => {
       },
     };
   }
-  return { create };
+  return { create, flyFree, flyPushed, picture, RUN, QUIET, PUSHED, PUSH };
 })();
+
+if (typeof module !== "undefined") module.exports = Flights;

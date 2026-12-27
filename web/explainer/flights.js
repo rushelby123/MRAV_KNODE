@@ -175,8 +175,8 @@ const Flights = (() => {
     const curves = film.filter((_, i) => i % 2 === 0).map((p) => ({ t: p.t, real: size(p.forces.real), physics: size(p.forces.physics || [0, 0, 0]), learned: size(p.forces.learned || [0, 0, 0]) }));
     const series = [
       { field: "real", color: "--real", name: "true push" },
-      { field: "physics", color: "--physics", name: "MO" },
-      { field: "learned", color: "--learned", name: "NeMO", dash: true },
+      { field: "physics", color: "--physics", name: "MO", model: "physics" },
+      { field: "learned", color: "--learned", name: "NeMO", model: "learned", dash: true },
     ];
     // NeMO reads the motion with the mass of the model.
     const share = `${Math.round(100 * (1 + DATA.experiments[0].setup.errors.mass))}%`;
@@ -205,7 +205,10 @@ const Flights = (() => {
       const full = t > QUIET && size(now.forces.real) > 0.99 * size(PUSH);
       const note = full ? { field: "learned", from: QUIET + 0.4, color: "--learned", text: reads } : undefined;
       const says = full ? `. NeMO ${reads}` : "";
-      Charts.timeChart($("plot-push"), { points: curves.filter((p) => p.t <= now.t + 1e-9), series, unit: "N", title: "Magnitude of the force", window: end, now: end, floor: 6, positive: true, digits: 1, note, label: `Magnitude of the true push and of the two estimates${says}` });
+      // Where there is room, the model that each observer uses stands beside its name.
+      const wide = $("plot-push").clientWidth > 600;
+      const named = series.map((s) => (wide && s.model ? { ...s, name: `${s.name}, ${s.model}` } : s));
+      Charts.timeChart($("plot-push"), { points: curves.filter((p) => p.t <= now.t + 1e-9), series: named, right: wide ? 134 : undefined, unit: "N", title: "Magnitude of the force", window: end, now: end, floor: 6, positive: true, digits: 1, note, label: `Magnitude of the true push and of the two estimates${says}` });
       host.dispatchEvent(new CustomEvent("moment", { detail: t > QUIET ? 1 : 0 }));
     });
     new ResizeObserver(() => made.player.again()).observe($("plot-push"));

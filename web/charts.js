@@ -158,10 +158,10 @@ const Charts = (() => {
   // `heading` in place of both. `limit`: a fixed axis, with lines at its ends and at zero only. `time`
   // and `ends`: without the time axis, without the names at the ends, for plots that share them.
   // `note`: {field, from, color, text}, words under the last value of a curve, right of the time `from`.
-  function timeChart(box, { points, series, unit, title, heading, window: span, now, floor = unit === "N" ? 0.5 : 0.1, positive = false, digits = 3, limit: fixed, time = true, ends: named = true, note, label = `Missing wrench over time, ${unit}` }) {
+  function timeChart(box, { points, series, unit, title, heading, window: span, now, floor = unit === "N" ? 0.5 : 0.1, positive = false, digits = 3, limit: fixed, time = true, ends: named = true, right, note, label = `Missing wrench over time, ${unit}` }) {
     const [svg, w, h] = svgIn(box, label);
     const tip = tooltip(box);
-    const L = 50, R = w < 460 ? 84 : 118, T = fixed ? 24 : 28, B = !time ? 10 : fixed ? 38 : 42;
+    const L = 50, R = right ?? (w < 460 ? 84 : 118), T = fixed ? 24 : 28, B = !time ? 10 : fixed ? 38 : 42;
     const x0 = Math.max(0, now - span);
     const all = points.flatMap((p) => series.map((s) => p[s.field])).filter(Number.isFinite);
     const peak = Math.max(...all.map(Math.abs), floor);

@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import json
 import re
@@ -122,9 +123,47 @@ def visible_words(html: str) -> int:
 
 def test_screens_are_shown_not_read():
     counts = {name: visible_words(body) for name, body in SCREEN.findall(HTML)}
+    # The closing screen has a limit of its own.
+    del counts["closing"]
     assert len(counts) == 14
     assert max(counts.values()) <= 35, counts
     assert sum(counts.values()) <= 350, counts
+
+
+def test_the_closing_screen():
+    closing = dict(SCREEN.findall(HTML))["closing"]
+    text = " ".join(re.sub(r"<[^>]+>", " ", closing).split())
+    for line in (
+        "What I take from it",
+        "Result. Learning the model error removes most of the false push.",
+        "Limit. Everything here is simulated, and sensor noise is still the weak point.",
+        "Next. Real flight data, and a gain chosen for real sensors.",
+        "Paper arXiv 2504.08156",
+        "Code github.com/rushelby123/MRAV_KNODE",
+        "Gabriele Ruscelli",
+    ):
+        assert line in text
+    assert visible_words(closing) <= 60
+    assert "data-step" not in closing and "<figure" not in closing
+
+
+def test_the_short_path_is_marked_on_the_screens():
+    marked = re.findall(r'<section id="([\w-]+)" class="screen[^"]*" data-short', HTML)
+    assert marked == ["problem", "reality", "knode", "training", "predict", "wrench", "closing"]
+
+
+def test_the_thumbnails_of_the_overview_are_up_to_date():
+    stamp = hashlib.sha256((HERE / "dist/explainer.html").read_bytes()).hexdigest()[:16]
+    assert (HERE / "thumbs/stamp.txt").read_text().strip() == stamp, (
+        "The pictures of the overview are old: uv run python web/build.py, then "
+        "node web/explainer/thumbs.mjs (with PLAYWRIGHT set), then build.py again."
+    )
+    pictures = {p.stem: p for p in (HERE / "thumbs").glob("*.webp")}
+    assert set(pictures) == {name for name, _ in SCREEN.findall(HTML)} | {"simulator"}
+    data = json.loads(re.search(r"const THUMBS = (\{.*?\});\n", PAGE).group(1))
+    for name, path in pictures.items():
+        assert path.stat().st_size <= 10_000, name
+        assert base64.b64decode(data[name].split(",")[1]) == path.read_bytes(), name
 
 
 def test_the_model_is_assembled_before_the_network_and_the_diagrams():
@@ -155,8 +194,9 @@ def test_the_model_is_assembled_before_the_network_and_the_diagrams():
 
 def test_the_explanation_ends_on_the_wrench():
     names = [name for name, _ in SCREEN.findall(HTML)]
-    assert names[-4:] == ["training", "predict", "observer", "wrench"]
+    assert names[-5:] == ["training", "predict", "observer", "wrench", "closing"]
     assert PAGE.index('<section id="wrench"') < PAGE.index('id="simulator"')
+    assert PAGE.index('id="simulator"') < PAGE.index('<section id="closing"')
 
 
 def test_the_difference_of_the_residuals_is_shown_to_scale():

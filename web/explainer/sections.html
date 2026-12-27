@@ -1,7 +1,8 @@
-<section id="problem" class="screen">
+<section id="problem" class="screen" data-short>
   <h1>External-wrench estimation with a learned model</h1>
   <p class="one">A wrong model feels forces that do not exist.</p>
   <figure class="drawing" id="fig-problem"></figure>
+  <p class="tag">Wrench: force and torque.</p>
   <p class="links"><a href="https://arxiv.org/abs/2504.08156">Paper</a> <a href="https://github.com/rushelby123/MRAV_KNODE">Code</a> <a href="https://youtu.be/ag-tFXD3h_o">Video</a> <a href="#simulator">Simulator</a></p>
   <details class="notes"><summary>Notes</summary>
     <p>A flying robot that touches things needs to know the force acting on it, and usually has no force sensor. It can estimate the force from its motion: a model says how the drone should move, and the difference must come from outside. The errors of the model end up in that difference too.</p>
@@ -72,7 +73,7 @@
   </details>
 </section>
 
-<section id="reality" class="screen coloured">
+<section id="reality" class="screen coloured" data-short>
   <h2>Reality</h2>
   <p class="one">The real drone does something more.</p>
   <eq id="reality" class="star"></eq>
@@ -103,11 +104,12 @@
   </details>
 </section>
 
-<section id="knode" class="screen coloured">
+<section id="knode" class="screen coloured" data-short>
   <h2>The KNODE model</h2>
   <p class="one">Physics plus what we learned.</p>
   <eq id="knode" class="star"></eq>
   <figure class="drawing" id="fig-knode"></figure>
+  <p class="tag">KNODE: knowledge-based neural ODE.</p>
   <p class="tag">Simulated, same flight as before</p>
   <details class="notes"><summary>Notes</summary>
     <p>After {{horizon}} s the KNODE model is {{gap_knode}} from the real drone, the physics model {{gap_physics}}. Over {{windows}} stretches of test flight the medians are {{median_knode}} and {{median_physics}}. In the {{windows_inside}} stretches where speeds and thrusts stay in the range of the training flights, the gap of the KNODE model is at most {{largest_inside}}. Where they leave it, it reaches {{largest_knode}}: a network knows only what it has seen.</p>
@@ -131,17 +133,18 @@
   </details>
 </section>
 
-<section id="training" class="screen wide coloured">
+<section id="training" class="screen wide coloured" data-short>
   <h2>Training</h2>
   <p class="one">The error teaches the network.</p>
   <figure class="drawing diagram-host"><div id="diagram-training"></div></figure>
+  <p class="tag">$@xbar$: from the flight. $@xhat$: predicted.</p>
   <details class="notes"><summary>Notes</summary>
     <p>Flight data come from the real drone, predictions come from the model, and their difference teaches the network. Select a block or a wire of the diagram for its meaning.</p>
     <sources of="predict loss"></sources>
   </details>
 </section>
 
-<section id="predict" class="screen wide coloured">
+<section id="predict" class="screen wide coloured" data-short>
   <h2>Use 1: predict</h2>
   <p class="one">Same start, same commands: who stays with the real drone?</p>
   <figure class="drawing" id="fig-predict"></figure>
@@ -168,14 +171,14 @@
   </details>
 </section>
 
-<section id="wrench" class="screen wide coloured">
+<section id="wrench" class="screen wide coloured" data-short>
   <h2>The wrench</h2>
-  <p class="one">The classical observer mistakes model errors for pushes. NeMO does not.</p>
+  <p class="one">The classical observer (MO) mistakes model errors for pushes. NeMO does not.</p>
   <div class="verdict">
     <div class="moments"><figure class="drawing" id="fig-wrench"></figure></div>
     <div class="scores" data-step="3">
       <p class="mo"><span>MO</span> <b>{{mo_push}} N</b></p>
-      <p class="nemo"><span>NeMO</span> <b>{{nemo_push}} N</b> <small>network or linear fit</small></p>
+      <p class="nemo"><span>NeMO</span> <b>{{nemo_push}} N</b> <small>network or linear</small></p>
       <p class="tag">RMSE, simulated</p>
       <p class="published">In the paper: total error <b>{{paper_lower}}% lower</b> (Table II, MG-1)</p>
     </div>
@@ -189,4 +192,19 @@
     <p><b>A limit.</b> NeMO reads 85% of the push, because the model believes 85% of the mass. A push moves the real mass, and no training flight had a push that could show it. That is most of the {{nemo_push}} N. With this strong and steady push the network also adds 0.4 N upwards that a linear fit does not: the thrusts leave the range of its training flights.</p>
     <p><b>The published result</b> is on the flights and settings of the paper, which differ from the ones on this screen: the numbers cannot be compared. Table II gives RMS errors without a unit, and does not say how force and torque are combined. Uncertainty MG-1, MO against NeMO (α = 50): hovering 8.6 and 0.49, free flight 26 and 1.5, hovering with a push 97 and 19, free flight with a push 303 and 48. The sums of the four scenarios are {{paper_mo}} and {{paper_nemo}}.</p>
   </details>
+</section>
+
+<!-- The last screen of the talk: web/build.py puts it after the simulator. -->
+<section id="closing" class="screen" data-short>
+  <h2>What I take from it</h2>
+  <ol class="takeaways">
+    <li><b>Result.</b> Learning the model error removes most of the false push.</li>
+    <li><b>Limit.</b> Everything here is simulated, and sensor noise is still the weak point.</li>
+    <li><b>Next.</b> Real flight data, and a gain chosen for real sensors.</li>
+  </ol>
+  <p class="where">
+    <span><a href="https://arxiv.org/abs/2504.08156">Paper</a> arXiv 2504.08156</span>
+    <span><a href="https://github.com/rushelby123/MRAV_KNODE">Code</a> github.com/rushelby123/MRAV_KNODE</span>
+    <span>Gabriele Ruscelli</span>
+  </p>
 </section>

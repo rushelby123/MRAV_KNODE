@@ -6,6 +6,7 @@ The equations are rendered beforehand by web/explainer/build.mjs, which writes w
 
 import base64
 import json
+import re
 from dataclasses import asdict
 from pathlib import Path
 
@@ -129,7 +130,11 @@ def explainer(page: str) -> str:
     }
     for name, path in styles.items():
         page = page.replace(f"/*__{name}_CSS__*/", (here / path).read_text(), 1)
-    page = page.replace("<!--__EXPLAINER__-->", (here / "dist/explainer.html").read_text(), 1)
+    # The closing screen is written with the others and shown after the simulator.
+    sections = (here / "dist/explainer.html").read_text()
+    closing = re.search(r'<section id="closing".*?</section>\n?', sections, re.S).group(0)
+    page = page.replace("<!--__EXPLAINER__-->", sections.replace(closing, ""), 1)
+    page = page.replace("<!--__CLOSING__-->", closing, 1)
     data_files = {
         "MATH": "dist/math.json",
         "DIAGRAM_DATA": "diagram.json",
@@ -138,11 +143,14 @@ def explainer(page: str) -> str:
     for name, path in data_files.items():
         data = json.dumps(json.loads((here / path).read_text()), separators=(",", ":"))
         page = page.replace(f"/*__{name}__*/null", data.replace("</", "<\\/"), 1)
-    stills = {
-        p.stem: "data:image/webp;base64," + base64.b64encode(p.read_bytes()).decode()
-        for p in sorted((here / "stills").glob("*.webp"))
-    }
-    return page.replace("/*__STILLS__*/null", json.dumps(stills), 1)
+    # The pictures of the page, and those of the overview of a talk (web/explainer/thumbs.mjs).
+    for name in ("STILLS", "THUMBS"):
+        found = {
+            p.stem: "data:image/webp;base64," + base64.b64encode(p.read_bytes()).decode()
+            for p in sorted((here / name.lower()).glob("*.webp"))
+        }
+        page = page.replace(f"/*__{name}__*/null", json.dumps(found), 1)
+    return page
 
 
 def build() -> str:

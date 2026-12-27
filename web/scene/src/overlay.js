@@ -112,10 +112,11 @@ function groups(entries) {
 }
 
 // Name tags in rows above a group of drones, or below it, pushed apart, each tied to its drone by a
-// leader line. The rows never overlap themselves, even when the drones coincide.
+// leader line. The rows never overlap themselves, even when the drones coincide. Returns where the
+// rows below a group end.
 function nameTags(ctx, panel, entries, fontSize, minY, below = false) {
   entries = entries.filter((e) => e.words); // a drone without a name gets no tag
-  if (!entries.length) return;
+  if (!entries.length) return 0;
   ctx.font = `600 ${fontSize}px ${FONT}`;
   const h = fontSize + 10;
   const tags = entries
@@ -148,6 +149,7 @@ function nameTags(ctx, panel, entries, fontSize, minY, below = false) {
       x += t.w + gap;
     }
   });
+  return below ? y0 + rows.length * (h + 6) : 0;
 }
 
 function tag(ctx, x, y, h, { drone, words, w }, fontSize) {
@@ -195,11 +197,12 @@ function gapLabel(ctx, a, b, drone, gap, fontSize) {
   text(ctx, label, x, y + 0.5, { size: fontSize + 3, weight: 700, align: "center" });
 }
 
-// Height of the real drone, beside the plumb line down to its ground mark.
-function heightTag(ctx, panel, pos) {
+// Height of the real drone, beside the plumb line down to its ground mark, lower than `top`.
+function heightTag(ctx, panel, pos, top) {
   if (!(pos[2] > 0.5)) return;
-  const at = panel.project([pos[0], pos[1], Math.max(0.3, pos[2] - 0.75)]);
-  if (!at || at.y > panel.y + panel.h - 12) return;
+  let z = Math.max(0.3, pos[2] - 0.75), at = panel.project([pos[0], pos[1], z]);
+  while (at && at.y - 10 < top && z > 0.1) at = panel.project([pos[0], pos[1], (z -= 0.05)]);
+  if (!at || at.y - 10 < top || at.y > panel.y + panel.h - 12) return;
   const label = `${pos[2].toFixed(1)} m high`;
   ctx.font = `600 12px ${FONT}`;
   const w = ctx.measureText(label).width + 12;
@@ -312,13 +315,13 @@ export function drawOverlay(ctx, { panels, real, drones, wrenches, meter, size, 
         entries.push(entry);
       }
     }
-    // With arrows, their names need the room of the height.
-    if (panel.drones.includes(real) && !wrenches.size) heightTag(ctx, panel, real.state.pos);
     if (wrenches.size && panel.drones.includes(real)) drawWrench(ctx, panel.project, real, drones, wrenches, scale);
     // Centre of mass of each drone: the two ends of the gap.
     for (const { drone, at } of [...entries].reverse()) dot(ctx, at, drone.color, drone === real ? 5 : 4);
     // The highest group has its names above, the others below: the drones stay visible.
-    groups(entries).forEach((group, i, all) => nameTags(ctx, panel, group, fontSize, minY, i > 0 && all.length > 1));
+    const ends = groups(entries).map((group, i, all) => nameTags(ctx, panel, group, fontSize, minY, i > 0 && all.length > 1));
+    // With arrows, their names need the room of the height.
+    if (panel.drones.includes(real) && !wrenches.size) heightTag(ctx, panel, real.state.pos, Math.max(panel.y, ...ends));
     for (const entry of labels) gapLabel(ctx, realAt, entry.at, entry.drone, entry.gap, fontSize);
     for (const entry of away) awayTag(ctx, panel, realAt, entry, fontSize, minY);
     if (panel.side && panel.drones[0] !== real) {

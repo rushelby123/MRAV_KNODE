@@ -15,14 +15,17 @@
   inputs, but least squares with the term `(V u)^2` matches it, 0.20 against 0.22 m/s at 2 s
   (`results/known_form.md`). Its merit is finding the form, not the accuracy.
 - The thesis weights do not improve rotation on flights with realistic thrusts, nor the estimate of the torque.
-- With noisy sensors and a gain of 10/s, NeMO beats MO but not an observer that always says zero (hexarotor).
+- With noisy sensors NeMO is off by 0.39 to 0.65 N, about half of the pushes, and reads 95% of a sudden one after 1 s. Its
+  gain, 3/s, was chosen on validation flights. At 10/s, used before, always saying zero did better on the hexarotor
+  (`results/noise_gain.md`).
 - Trained on simulated motion-capture recordings, the network predicts worse than on the true state: 8 to 11 cm at 2 s on
   the hexarotor. The estimate of the wrench hardly changes (`results/motion_capture.md`).
 - Beyond the training flights the network can be behind the linear fit: aggressive maneuver, battery at half or less.
 
 **Not tried**
 - A real drone, or real logs. ROS 2 outside the container. Browsers other than Chrome, and a physical phone.
-- An observer gain chosen for noisy sensors, on validation flights with pushes. A lower one looks better (`results/lab.md`).
+- The noise of real sensors, with its own choice of gain, and sudden contacts under noise: here the noise is independent
+  from sample to sample, and the pushes are smooth and last 2 s.
 
 **The page as a companion to a talk.** Fourteen screens and the simulator, from the problem to the wrench. Each has a
 sentence, a figure and an equation; everything else is in the Notes of the screen. `Present` starts the talk: arrows, space
@@ -111,7 +114,8 @@ were fixed before the first training. The velocity comes out about ten times bet
 body rates have to come from the gyroscope: from the attitude of the cameras they would be off by 0.03 rad/s, more than those
 of the noisy sensors.
 - **For the wrench it is enough.** Without noise in flight NeMO is off by about 0.01 N more than after a training on the true
-  state. With the full noise in flight the training data make no difference, 1.3 N with wrong parameters in every case.
+  state. With the full noise in flight the training data make no difference, 1.3 N with wrong parameters in every case
+  (gain 10/s: this table is older than the choice of the gain).
 - **For predictions it is not perfect.** At 2 s the network is off by 8 to 11 cm on the hexarotor, against 0.1 to 1.1 with
   the true state and 13 to 26 with noisy sensors. The linear fit by 1 to 1.7 cm.
 - Not simulated: hidden markers, wrong calibration, vibration, delays, and the use of the cameras during the flight.
@@ -202,12 +206,16 @@ the prototype, all eight here. The strongest push is 2.4 N as a vector; the 1.9 
   experiment at least 29% of its samples have inputs outside the training range, and none in the other maneuvers. On the
   battery, with half of the charge or less, the network is then behind the linear fit: 6.0 m against 3.0 after 2 s at 30%,
   with the physics at 17. The page says so under the maneuver and in the notes, and two tests check both.
-- **Sensor noise**, gain 10/s. With wrong parameters and a push MO is off by 4.0 N and NeMO by 1.3, as in the prototype. On
-  MG-1 NeMO hardly wins, 1.45 N against 1.54: the noise covers the error of that model. **An observer that always says
-  zero does better than NeMO on the hexarotor**, 1.0 to 1.1 N against 1.3 to 1.5. On the battery it does worse, 0.77
-  against 0.54. The page says it next to the switch. A gain of 2 to 3/s would bring NeMO to 0.60 to 0.66 N on the hexarotor
-  (`lab.md`), but that was read on the test flights. To choose it properly, validation flights with pushes are needed, and
-  there are none.
+- **Sensor noise.** The observers differentiate the velocity, so with noise they must filter. At first both had a gain of
+  10/s that nobody had chosen, and **an observer that always says zero did better than NeMO on the hexarotor**, 1.0 to 1.1 N
+  against 1.3 to 1.5. `experiments/noise_gain.py` chooses one gain per observer on new validation flights with pushes: 1/s
+  for MO, 3/s for NeMO. On new test flights NeMO is then off by 0.62 N with wrong parameters, 0.65 with the unknown load,
+  0.39 on the battery and 0.62 on MG-1. Always saying zero is off by 1.1, 1.1, 0.83 and 1.1, and NeMO does better in each of
+  the 24 flights of every experiment. The linear fit does as well as the network: 0.59, 0.63, 0.41 and 0.61.
+- **With noise the gain of MO hardly matters**: 3.5 to 3.8 N between 1 and 10/s, all experiments together, because its error is
+  a false force and not noise. The choice of 1/s comes from the first seconds of a flight, when a slow observer has not read
+  all of that force yet. Set to zero before the push, at its own best gain of 5/s, MO is off by 0.92 N with wrong
+  parameters; with the unknown load by 1.1, no better than always saying zero.
 - **MO can be set to zero before the push.** Without the mean of what it reports from 0.2 to 1 s, when nobody has pushed
   yet, its error with a push falls from 3.9 to 0.60 N (wrong parameters), from 5.7 to 0.59 (unknown load), from 0.53 to 0.16
   (MG-1) and from 2.2 to 0.36 (battery). NeMO is still ahead, 4 to 7 times and not 17 to 42. What this cannot remove is the part

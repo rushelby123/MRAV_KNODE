@@ -15,8 +15,9 @@
   inputs, but least squares with the term `(V u)^2` matches it, 0.20 against 0.22 m/s at 2 s
   (`results/known_form.md`). Its merit is finding the form, not the accuracy.
 - The thesis weights do not improve rotation on flights with realistic thrusts, nor the estimate of the torque.
-- With noisy sensors NeMO is off by 0.39 to 0.65 N, about half of the pushes, and reads 95% of a sudden one after 1 s. Its
-  gain, 3/s, was chosen on validation flights. At 10/s, used before, always saying zero did better on the hexarotor
+- With noisy sensors NeMO is off by 0.39 to 0.65 N, 50 to 60% of the pushes, and needs 1 s to settle after a sudden one. Its
+  gain, 3/s, was chosen on validation flights. At 10/s, used before, always saying zero did better on the hexarotor. With
+  the small errors of the paper, MG-1, a classical observer set to zero before the push does as well
   (`results/noise_gain.md`).
 - Trained on simulated motion-capture recordings, the network predicts worse than on the true state: 8 to 11 cm at 2 s on
   the hexarotor. The estimate of the wrench hardly changes (`results/motion_capture.md`).
@@ -31,16 +32,18 @@
 closing screen (16). Each has a sentence, a figure and an equation; everything else is in the Notes of the screen. `Present`
 offers two paths: seven screens in about 5 minutes, or all of them in about 15. In the short one the others are backup. Its
 screens are those marked `data-short` in `web/explainer/sections.html`. Arrows, space or a remote move on. `O` opens the
-overview, where a number and Enter jump to a screen, and `B` returns to the point left. `N` opens the notes, `D` changes
-theme, `?` lists the keys, Escape leaves. The GIF and the MP4 of the README show the same two flights as screens 12 and 14. On
-a phone the two longest equations scroll sideways, and some screens scroll down. Not tried: a real remote, a projector, a
-real phone, either path against a clock.
+overview, where a number and Enter jump to a screen, and `B` returns to the point left. `N` opens the notes, up and down
+scroll them, `D` changes theme, `?` lists the keys, Escape closes what is open and then leaves. The GIF and the MP4 of the
+README show the same two flights as screens 12 and 14. On a phone the two longest equations scroll sideways, and some
+screens scroll down. Firefox 156 was driven once by a script, without a window: the short path, the overview, the notes
+and full screen work. Not tried: Safari, a real remote, a projector, a real phone, either path against a clock.
 
 **Open the page**: open `web/index.html`, or run `uv run knode-lab` to train. Rebuild it with
 `uv run python web/build.py`. After a change to the screens run, in this order, `web/explainer/build.mjs`, `web/build.py`,
 `web/explainer/thumbs.mjs` (the pictures of the overview) and `web/build.py` again. After a change to `results/talk.json`
 run `node web/scene/still.mjs` too, because the ghosts of screens 7 and 9 are rendered from it. `web/explainer/check.mjs`
-checks the page and both paths of the talk in Chrome.
+checks the talk in Chrome, `web/check.mjs` the simulator. `pytest` runs both if `PLAYWRIGHT` gives the folder of
+`playwright-core`, and skips them otherwise, as in CI.
 
 ## Thesis code, to check with Gabriele
 
@@ -59,6 +62,16 @@ was not tested.
 - The true parameters reproduce the recordings only with that `-0.001 gamma`, on all six components.
 - `c_t / c_f` is 17.3 N m per N, because `ComputeAllocation` divides `kd` by `kf`. It dominates yaw, roll and pitch.
   For a propeller of this size a few hundredths would be expected.
+- **How `table.py:144-175` makes a table like Table II.** For every flight: the norm of the six error components, N and
+  N m together, then the root mean square over time. The flights are then added up, not averaged. So a total has no unit
+  and is not a typical error in newtons; the ratio of two observers keeps its meaning. A comment (line 130) lists ten
+  flights, one hovering and three for each of the other scenarios; the ranges that run (lines 48-51) name five. Every
+  flight is divided by the number of samples of the first: harmless when they are all as long, and those at `5e86b7e` are,
+  2499 samples each.
+- **Table II itself cannot be computed again here: its flights are not in the repository.** Those at `5e86b7e` are others: they
+  last 10 s, and a feedback linearisation flies them, not the NMPC of the paper. On them the script gives the row saved in
+  `paper/tables/RMSE_ERROR_TABLE.md`, 3.45 in all for MO with the errors of MG-1 and its five flights, and 7.8 with ten. A
+  test repeats the first number with the observer of this project.
 - Saturation is set to 1e10, so recorded thrusts go from -113 to +116 N per rotor, with 4.9 N in hover.
 - `Test_data_0` is the same file as `Training_data_0`.
 - `load_model` of the current `paper/` passes arguments the constructor does not accept
@@ -81,8 +94,8 @@ For Gabriele. The page keeps the symbols of the paper. These points make them ex
    This lab compares velocities, each divided by its typical change in one sample.
 6. `phi` can depend on anything, `phi_theta` in (29) only on velocity and thrust. The text before (29) also lists
    `f_e` and `tau_e` as inputs, the equation does not. The published network does read them.
-7. With wrong mass or inertia, `phi` has a part proportional to `w_e` that flights without a push cannot teach. With
-   MG-1 a perfect network still reads force 2.5% too small and torque 3.5% too large.
+7. With wrong mass or inertia, `phi` has a part proportional to `w_e`. `phi_theta` cannot contain it: it is added to the
+   model and never sees a push. With MG-1 a perfect network still reads force 2.5% too small and torque 3.5% too large.
 8. The time constant is written `1/K_I`, because `tau` is a torque.
 9. Eq. (26a) has `w_e` where the observer uses its estimate; (27) has `w_B` for `w_a`, and starts from zero momentum.
 10. Eq. (28) has a plus sign. It fits the thesis code, where the drag is in the model. In this lab the drag is on the real
@@ -114,7 +127,7 @@ on screen, the default models and the observer table have no noise.
 **Motion capture** (`results/motion_capture.md`, a remark by Gabriele: the recorded state can be very accurate). Between the
 true state and the noisy sensors there is a third case, simulated here: position to 0.2 mm and attitude to 0.1 degrees, the
 velocity as slope of a cubic through 0.1 s of samples after landing, the body rates from the gyroscope. Sizes and smoothing
-were fixed before the first training. The velocity comes out about ten times better than that of the noisy sensors, 3.5 mm/s. The
+were fixed before the first training. The velocity comes out almost nine times better than that of the noisy sensors, 3.5 mm/s. The
 body rates have to come from the gyroscope: from the attitude of the cameras they would be off by 0.03 rad/s, more than those
 of the noisy sensors.
 - **For the wrench it is enough.** Without noise in flight NeMO is off by about 0.01 N more than after a training on the true
@@ -153,6 +166,10 @@ time, with the paper network, three seeds and the validation flights only.
   missing wrench needs no integration, so a step costs about a fifth: that is what makes 20,000 of them cheap.
 - **Fine-tuning over 25 and 50 steps** is kept only if the validation loss improves. On the battery it lowers that loss by
   21 to 24% and the error at 1 s from 4.1 to 3.9 cm, and leaves 16 cm at 2 s. On MG-1 without noise it changes nothing.
+  The published networks (seed 0, no noise) were trained again without it. Wrong parameters and unknown load: the same
+  weights, within 5e-6. MG-1: the same errors. Battery: 19.8 instead of 18.9 cm at 2 s on the test flights, but 0.03 instead
+  of 0.05 N for NeMO. So the loop that screen 11 draws, the training of the paper, is not what made the network of the
+  talk: its notes say so.
 - **Sensor noise.** The three recipes are close. Single samples alone have the highest validation loss in all six cases,
   but by less than 2%, and on MG-1 they have the lowest error at 2 s. Followed by 25 and 50 steps they have the lowest loss
   on MG-1 with every seed, and tie on the wrong parameters with a training that starts from 25 steps, in half the time. So
@@ -215,7 +232,9 @@ the prototype, all eight here. The strongest push is 2.4 N as a vector; the 1.9 
   against 1.3 to 1.5. `experiments/noise_gain.py` chooses one gain per observer on new validation flights with pushes: 1/s
   for MO, 3/s for NeMO. On new test flights NeMO is then off by 0.62 N with wrong parameters, 0.65 with the unknown load,
   0.39 on the battery and 0.62 on MG-1. Always saying zero is off by 1.1, 1.1, 0.83 and 1.1, and NeMO does better in each of
-  the 24 flights of every experiment. The linear fit does as well as the network: 0.59, 0.63, 0.41 and 0.61.
+  the 24 flights of every experiment. The linear fit does as well as the network: 0.59, 0.63, 0.41 and 0.61. **On MG-1 NeMO only
+  ties with MO set to zero before the push**, 0.63 against 0.64 N on the validation flights, each at its best gain, 3/s. At
+  the gain that suits all four experiments, 5/s, that rival is off by 0.79 N on the test flights.
 - **With noise the gain of MO hardly matters**: 3.5 to 3.8 N between 1 and 10/s, all experiments together, because its error is
   a false force and not noise. The choice of 1/s comes from the first seconds of a flight, when a slow observer has not read
   all of that force yet. Set to zero before the push, at its own best gain of 5/s, MO is off by 0.92 N with wrong
@@ -228,8 +247,12 @@ the prototype, all eight here. The strongest push is 2.4 N as a vector; the 1.9 
   not a mistake to call it external: NeMO has learned it as part of the drone, which is what one wants to find a push.
 - **A limit of NeMO: the mass.** A push moves the real mass, and the observer reads that motion with the mass of the model, so
   it reports the push times believed mass over real mass: 85% of it with wrong parameters, 88% with the unknown load,
-  97.5% with MG-1. The same holds for the torque and the inertia. No model learned on flights without pushes can correct it.
-  It is why the error with a push stays at 0.15 N; the page says it, and a test measures it. MO does not read that share:
+  97.5% with MG-1. The same holds for the torque and the inertia. It is why the error with a push stays at 0.15 N: divided by
+  that ratio, the force of NeMO is off by 0.02 N with the linear fit and by 0.08 with the network. What is learned is added
+  to the model and never sees a push, so it cannot correct this. The mass can, and one needs no push to know it: from a
+  scale, or from the training flights themselves, because their thrusts are known in newtons (the linear fit gives 2.81 kg).
+  If the thrust coefficient is uncertain too, flights without pushes give only thrust over mass. The page says it, and
+  `tests/test_wrench_errors.py` measures it. MO does not read that share:
   its rotors are wrong too, so its estimate also moves when the autopilot answers the push, and it reads 99 to 110% of it.
 - **The pushes of the unknown load are the ones the drone can bear.** A flight that leaves the limits of the rotors is drawn
   again, up to 20 times. With the load two of the eight pushed flights needed 14 draws, and in each new set one could not be
@@ -271,10 +294,9 @@ This project starts from the choices of the paper.
 - **Separate branches** for translation and rotation: optional in the library. The results suggest
   leaving rotation to the physics as long as the motor lag is not modelled.
 - **Name**: `knode` is provisional.
-- **Closing screen of the talk**: a line on your own contribution and the contacts are missing. They have to come from you.
-- **Table II of the paper**: how are force and torque combined? `paper/KNODE/table.py` takes the norm of the six components, N
-  and N m together, and adds the tests of a scenario without averaging them. But its models and tests are not those of the
-  table. Screen 14 says "84% lower": 435.0 and 69.2 are the sums of the four scenarios of MG-1, for MO and NeMO with α = 50.
+- **Table II of the paper**: was the published one made with `paper/KNODE/table.py`? The notes of screen 14 say "if", because its
+  flights are not in the repository (see "Thesis code"). Screen 14 says "84% lower": 435.0 and 69.2 are the sums of the four
+  scenarios of MG-1, for MO and NeMO with α = 50. In each scenario it is 80 to 94%.
 - **Repository**: the library lives in `MRAV_KNODE` on a branch; the paper code is in `paper/`.
 
 ## Simulators

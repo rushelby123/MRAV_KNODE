@@ -25,8 +25,8 @@ three tabs:
 
 - **Predict.** The real drone and the models start together and get the same commands. Who stays with it?
 - **Estimate the wrench.** Push the drone, and compare what the classical observer and the learned one report.
-- **Train your own.** Choose what the model gets wrong and train on your CPU, in a minute or two. This tab needs the
-  local lab:
+- **Train your own.** Choose what the model gets wrong and train on your CPU, in one to three minutes. This tab needs
+  the local lab:
 
 ```bash
 uv run knode-lab        # opens the page, trains on your CPU, listens on 127.0.0.1 only
@@ -104,11 +104,12 @@ of 3 seeds. The battery is on a quadrotor, the rest on the hexarotor of the pape
 - **Beyond the training flights.** In an aggressive maneuver with the battery at 30% the network ends 6 m from the real
   drone, the linear fit 3 m, the physics 17 m.
 - **Noise in flight.** With noisy sensors the observers must filter, so they are slow. With gains chosen on validation
-  flights, 3/s for NeMO and 1/s for MO, NeMO is off by 0.39 to 0.65 N on new flights with pushes. An observer that always
-  says zero is off by 0.83 to 1.1 N, MO by 0.88 to 5.4 N. So NeMO sees these pushes, but its error is still about half of
-  their size, and it reads 95% of a sudden one only after a second ([`noise_gain.md`](results/noise_gain.md)).
+  flights, 3/s for NeMO and 1/s for MO, NeMO is off by 0.39 to 0.65 N on new flights with pushes, an observer that
+  always says zero by 0.83 to 1.1 N, MO by 0.88 to 5.4 N. So NeMO sees these pushes, but its error is still about 50 to
+  60% of their size, and after a sudden one it needs 1 s to settle. With the small errors of the paper, MO set to zero
+  before the push does as well ([`noise_gain.md`](results/noise_gain.md)).
 - **The mass.** When the model believes a wrong mass, NeMO reads the push times believed over real mass: 85% of it in the
-  first experiment. That is nearly all of its 0.15 N.
+  first experiment. That is most of its 0.15 N. The learned part never sees a push, so it cannot correct it. The true mass can.
 - **A rival worth knowing.** If nobody pushes for a second, MO can be set to zero there: 0.6 N instead of 3.9 and 5.7.
   NeMO does not need that second.
 - **Recordings are not perfect either.** With simulated motion capture, where the velocity is computed after landing,
@@ -116,7 +117,8 @@ of 3 seeds. The battery is on a quadrotor, the rest on the hexarotor of the pape
   the hexarotor, after 2 s, the network is off by 8 to 11 cm and the linear fit by 1 to 2
   ([`motion_capture.md`](results/motion_capture.md)).
 
-All tables: [`results/lab.md`](results/lab.md), from `experiments/export_models.py`. How the training was chosen:
+All tables: [`results/lab.md`](results/lab.md), from `experiments/export_models.py`. The networks learn the missing
+force and torque of single samples first, then predictions of 0.1 and 0.2 s through the integrator. How this was chosen:
 [`training_recipe.md`](results/training_recipe.md). An earlier study on the battery: [`battery.md`](results/battery.md).
 
 ## Limits

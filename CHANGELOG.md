@@ -36,3 +36,7 @@
 - Corrected screens: the gap between two drones is a distance in cm, no longer `phi`; missing and learned residual have a strip
   with their difference; the result of the paper is told as a percentage.
 - New GIF and MP4: a free run, then the wrench.
+- Closing screen with the author's contribution and profile. Notes of the talk: how the numbers of Table II are made, what the
+  shown training did, and why the mass is the limit of NeMO.
+- In talk mode Escape closes open notes first, up and down scroll them, and a held key no longer runs through the screens.
+- More tests: the force errors quoted in the talk, the sensor noise of the page, the noise study, the talk in a real browser.

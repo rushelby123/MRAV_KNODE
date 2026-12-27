@@ -129,7 +129,7 @@ Not covered: the simulator itself, and screens 12 to 14, which were written afte
 | Step | State |
 | --- | --- |
 | 1. Corrections of screens 6 to 9, 14 and 15 | done |
-| 2. Short path, overview, closing screen | done; a line on the author's contribution and the contacts are missing |
+| 2. Short path, overview, closing screen | done, with the line on the author's contribution |
 | 3. Gains with noisy sensors, chosen on validation flights | done: `results/noise_gain.md`, scores, simulator and notes |
 | 4. Questions page | written; the author decides whether it goes into the public repository |
-| 5. Final check: arrows only, then an independent reviewer | open |
+| 5. Final check: arrows only, then an independent reviewer | done, in Chrome and Firefox; left for the author: a rehearsal with a timer, a projector |

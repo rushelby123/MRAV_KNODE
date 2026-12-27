@@ -359,7 +359,8 @@
     const row = (name, who, m) => [name, ...["free", "wrench"].map((split) => newtons(scores(m)[split][who].force)), ...["free", "wrench"].map((split) => Charts.short(scores(m)[split][who].torque))];
     const force = (who) => newtons(scores(base).wrench[who].force);
     $("title-flights").textContent = `On the test flights, with pushes: MO is off by ${force("physics")}, NeMO by ${force("model")}`;
-    $("note-flights").textContent = `RMS error of the estimate over 8 flights without pushes and 8 with them, first second left out. Gain ${scores(base).gain}/s.`;
+    const { gain, gain_physics: ofMo } = scores(base);
+    $("note-flights").textContent = `RMS error of the estimate over 8 flights without pushes and 8 with them, first second left out. ${ofMo ? `Gains: MO ${ofMo}/s, NeMO ${gain}/s.` : `Gain ${gain}/s.`}`;
     fillTable("table-flights", ["Observer", "Force, no push", "Force, with push", "Torque, no push [N m]", "Torque, with push [N m]"],
       [row("MO, physics", "physics", base), ...kinds.map((k) => row(`NeMO, ${KINDS[k].tag}`, "model", set[k]))]);
   }
@@ -442,9 +443,17 @@
     $("noisy").disabled = !(has(clean) && has(withNoise));
     $("noisy").title = has(withNoise) ? "" : "No model was trained with sensor noise for this setup";
     $("noiseNote").hidden = !noisy();
-    const nemo = trained()[kind()].metrics?.observer?.wrench?.model.force, push = config.experiment.push;
-    $("noiseNote").textContent = `The observer sees a noisy state, so it filters more: gain ${DATA.gains.noisy}/s instead of ${DATA.gains.clean}/s. What is left of the error of NeMO is mostly noise`
-      + (nemo && push ? `: ${newtons(nemo)} on the test flights with pushes, where an observer that always says zero is off by ${newtons(push)}.` : ".");
+    // The stored error counts only if the model was scored with the gain that the page uses.
+    const { physics: ofMo, learned: ofNemo } = DATA.gains.noisy, scored = trained()[kind()].metrics?.observer;
+    const nemo = scored?.gain === ofNemo && scored.wrench?.model.force, push = config.experiment.push;
+    let note = `The sensors are noisy, so the observers filter more: MO ${ofMo}/s and NeMO ${ofNemo}/s, chosen on validation flights (${DATA.gains.clean}/s without noise). `
+      + `At ${ofNemo}/s a sudden push is read to 95% after ${+(3 / ofNemo).toFixed(2)} s.`;
+    if (nemo && push) {
+      note += ` On the test flights with pushes NeMO is off by ${newtons(nemo)}, `
+        + (nemo < push ? `less than an observer that always says zero (${newtons(push)}).`
+          : `and does not beat an observer that always says zero (${newtons(push)}).`);
+    }
+    $("noiseNote").textContent = note;
     // The training flights have this maneuver too, at 70% of its size.
     $("beyond").hidden = config.maneuver[config.tab] !== "aggressive";
     $("testText").textContent = TESTS[config.test];
@@ -512,6 +521,7 @@
   AXES.forEach(([name], i) => $("axis").append(node("option", name, { value: i })));
   $("axis").value = "2";
   SHOWN.forEach(([name], i) => $("shown").append(node("option", name, { value: i })));
+  $("noisy-gains").textContent = `${DATA.gains.noisy.physics}/s for MO, ${DATA.gains.noisy.learned}/s for NeMO`;
   $("charge").min = Math.round(100 * DATA.charges[0]);
   $("charge").max = Math.round(100 * DATA.charges[1]);
 

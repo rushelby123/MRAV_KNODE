@@ -54,6 +54,16 @@ def test_the_gains_have_the_lowest_pooled_validation_error(data):
         assert gain == data["candidates"][int(pooled.argmin())]
 
 
+def test_the_code_uses_the_chosen_gains(data):
+    chosen = data["gains"]
+    assert runs.NOISY_GAIN == {
+        "physics": chosen[study.MO],
+        "model": chosen[study.NEMO],
+        "zeroed": chosen[study.TARED],
+    }
+    assert runs.GAIN == data["noiseless"]
+
+
 def test_the_markdown_follows_from_the_json(data):
     assert study.OUT.with_suffix(".md").read_text() == study.report(data)
 

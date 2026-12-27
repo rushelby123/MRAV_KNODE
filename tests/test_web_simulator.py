@@ -65,7 +65,9 @@ def test_every_experiment_has_every_model(name, noise):
     for kind in KINDS:
         m = found[kind]
         assert m["version"] == runs.CACHE_VERSION[platform] and m["seed"] == 0
-        assert m["metrics"]["observer"]["gain"] == runs.GAINS[noise]
+        used = m["metrics"]["observer"]
+        assert used["gain"] == (runs.NOISY_GAIN["model"] if noise else runs.GAIN)
+        assert used.get("gain_physics") == (runs.NOISY_GAIN["physics"] if noise else None)
         # What the page says of every fixed experiment: better than the physics at 2 s, and better
         # than the classical observer with and without pushes.
         free, observer = m["metrics"]["free"], m["metrics"]["observer"]
@@ -94,8 +96,9 @@ def test_nemo_beats_the_classical_observer_set_to_zero_before_the_push(name):
     # With noise the page gives the error of an observer that always says zero, next to the NeMO's.
     shown = next(e["push"] for e in DATA["experiments"] if e["id"] == name)
     assert shown == clean["wrench"]["zero"]["force"] == noisy["wrench"]["zero"]["force"]
-    nemo = models(name, 1)["paper"]["metrics"]["observer"]["wrench"]["model"]["force"]
-    assert (nemo > shown) == (PRESETS[name].platform == "hexarotor")
+    for kind in KINDS:
+        nemo = models(name, 1)[kind]["metrics"]["observer"]["wrench"]["model"]["force"]
+        assert nemo < shown, kind
 
 
 @needs_node

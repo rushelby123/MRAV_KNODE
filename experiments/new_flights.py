@@ -47,7 +47,7 @@ def score(job) -> dict:
     for kind in (None, *MODELS):
         path = ROOT / "web" / "models" / f"{name}.{kind}.json"
         model = json.loads(path.read_text()) if kind else None
-        observer = observer_error(dynamics, flights["wrench"], model, runs.GAINS[0])
+        observer = observer_error(dynamics, flights["wrench"], model, runs.GAIN)
         found[kind or "physics"] = (
             rollout_error(dynamics, flights["free"], model)["position"][AHEAD],
             observer["force"],

@@ -7,6 +7,7 @@
     uv run python experiments/export_models.py --platform quadrotor   # one platform only
     uv run python experiments/export_models.py --references    # only what the errors compare with
     uv run python experiments/export_models.py --tables        # write lab.md again from lab.json
+    uv run python experiments/export_models.py --rescore       # noisy observers again, no training
 
 Writes results/lab.json, results/lab.md and web/models/<preset>.<model>.json, with .noisy.json for
 the models trained with sensor noise. The page gets the first seed of every model, and the thesis
@@ -54,8 +55,8 @@ OBSERVERS = {
     "zeroed": "MO, minus its mean before the push",
 } | {k: f"NeMO, {v.lower()}" for k, v in LABELS.items() if k != "physics"}
 SPLITS = (("free", "free flight"), ("wrench", "with external wrench"))
-# Gains of the observer [1/s] tried with noise, to see what the choice of 10 costs.
-NOISY_GAINS = (1.0, 2.0, 3.0, 5.0, 10.0)
+# Gains of the observer [1/s] tried with noise, to see what another choice would give.
+TRIED_GAINS = (1.0, 2.0, 3.0, 5.0, 10.0)
 KEPT = ("model", "seed", "hash", "seconds", "commit", "metrics", "validation", "thrust_range")
 
 
@@ -156,7 +157,7 @@ def references(name: str) -> list[dict]:
     setup = PRESETS[name]
     flights, dynamics = runs.generated_flights(setup), make_model_dynamics(setup)
     found = []
-    for noise, gain in enumerate(runs.GAINS):
+    for noise, gain in enumerate((runs.GAIN, runs.NOISY_GAIN["zeroed"])):
         of = {}
         for split, _ in SPLITS:
             pushes = np.concatenate([f.wrench[250:] for f in flights[split]])
@@ -195,7 +196,7 @@ def other_gains(name: str) -> dict:
     seen = runs.add_noise(flights, len("wrench"))
     network = json.loads((MODELS / f"{name}.paper.noisy.json").read_text())
     return {
-        who: [observer_error(dynamics, flights, m, g, measured=seen)["force"] for g in NOISY_GAINS]
+        who: [observer_error(dynamics, flights, m, g, measured=seen)["force"] for g in TRIED_GAINS]
         for who, m in (("physics", None), ("paper", network))
     }
 
@@ -301,7 +302,6 @@ def fixed_experiments(report: dict) -> list[str]:
         names = [n for n in EXPERIMENTS if rows_of(report, n, noise, "free")]
         if not names:
             continue
-        gain = 10 if noise else 100
         title = ", with sensor noise" if noise else ""
         lines += [
             "",
@@ -331,7 +331,18 @@ def fixed_experiments(report: dict) -> list[str]:
             "",
             f"## Use 2, estimate the wrench{title}: error of the observer",
             "",
-            f"Gain {gain}/s, first second of every flight left out. MO reads the physics model,",
+            *(
+                [
+                    f"Gains: {noisy_gains()},",
+                    "chosen on validation flights (`noise_gain.md`). First second of every flight",
+                    "left out. MO reads the physics model,",
+                ]
+                if noise
+                else [
+                    f"Gain {runs.GAIN:g}/s, first second of every flight left out. "
+                    "MO reads the physics model,"
+                ]
+            ),
             "NeMO the learned one. Strongest push in these flights: "
             + ", ".join(f"{push[n]:.1f} N ({EXPERIMENTS[n].lower()})" for n in names)
             + ".",
@@ -354,6 +365,15 @@ def fixed_experiments(report: dict) -> list[str]:
     return lines
 
 
+def noisy_gains() -> str:
+    """The gains with noise, as the tables write them."""
+    gain = runs.NOISY_GAIN
+    return (
+        f"MO {gain['physics']:g}/s, MO minus its mean before the push {gain['zeroed']:g}/s, "
+        f"NeMO {gain['model']:g}/s"
+    )
+
+
 def observer_rows(report: dict, name: str, noise: int, split: str) -> dict:
     """The observers, next to the two references that need no learning."""
     rows = rows_of(report, name, noise, "observer", split)
@@ -363,21 +383,24 @@ def observer_rows(report: dict, name: str, noise: int, split: str) -> dict:
 
 
 def gain_table(report: dict) -> list[str]:
-    gains = " | ".join(f"{g:g}/s" for g in NOISY_GAINS)
+    gains = " | ".join(f"{g:g}/s" for g in TRIED_GAINS)
     lines = [
         "",
         "## Use 2, with sensor noise: what another gain would give",
         "",
         "Force error with a push [N], models of the page. **These are the test flights**: the",
-        "table shows how much room there is, and must not choose the gain. The page uses 10/s.",
+        "table shows how much room there is, and did not choose the gain. MO at "
+        f"{runs.NOISY_GAIN['physics']:g}/s and",
+        f"NeMO at {runs.NOISY_GAIN['model']:g}/s were chosen on validation flights "
+        "(`noise_gain.md`).",
         "",
         f"| Experiment | Observer | {gains} |",
-        "|---" * (len(NOISY_GAINS) + 2) + "|",
+        "|---" * (len(TRIED_GAINS) + 2) + "|",
     ]
     for name, found in report["other_gains"].items():
         zero = number(report["references"][name][1]["wrench"]["zero"]["force"])
         lines.append(
-            f"| **{EXPERIMENTS[name]}** | {OBSERVERS['zero']} |" + f" {zero} |" * len(NOISY_GAINS)
+            f"| **{EXPERIMENTS[name]}** | {OBSERVERS['zero']} |" + f" {zero} |" * len(TRIED_GAINS)
         )
         for who, errors in found.items():
             lines.append(f"|  | {OBSERVERS[who]} | " + " | ".join(number(e) for e in errors) + " |")
@@ -505,6 +528,41 @@ def compared(processes: int) -> dict:
         return {k: dict(zip(EXPERIMENTS, v.get(), strict=True)) for k, v in found.items()}
 
 
+def observer_again(record: dict) -> dict:
+    """The observer block of a stored run, from its weights."""
+    torch.set_num_threads(1)
+    path = ROOT / "runs" / record["hash"] / "model.json"
+    exported = json.loads(path.read_text())
+    setup = runs.identity(PRESETS[record["preset"]])
+    flights = runs.generated_flights(setup, seed=exported["data"]["seed"])
+    exported["metrics"]["observer"] = runs.observer_metrics(
+        make_model_dynamics(setup), exported, flights, 1, exported["data"]["seed"]
+    )
+    runs._write(path, lambda p: p.write_text(json.dumps(exported, separators=(",", ":")) + "\n"))
+    return exported["metrics"]["observer"]
+
+
+def rescore(report: dict, processes: int) -> None:
+    """Score the observers of the noisy models of the fixed experiments again: only their metrics
+    change, in runs/, in web/models and in `report`, with the references."""
+    records = [
+        r
+        for r in [*report["runs"], *report["quadrotor"]["runs"]]
+        if r["noise"] and r["preset"] in EXPERIMENTS
+    ]
+    with mp.get_context("spawn").Pool(processes) as pool:
+        for record, found in zip(records, pool.map(observer_again, records), strict=True):
+            record["metrics"]["observer"] = found
+            if record["seed"] == 0:
+                path = MODELS / f"{record['preset']}.{record['model']}.noisy.json"
+                shipped = json.loads(path.read_text())
+                shipped["metrics"]["observer"] = found
+                path.write_text(json.dumps(shipped, separators=(",", ":")) + "\n")
+        report["references"] = dict(
+            zip(EXPERIMENTS, pool.map(references, EXPERIMENTS), strict=True)
+        )
+
+
 def write_tables(report: dict) -> None:
     parts = [part(report) for part in (fixed_experiments, hexarotor, quadrotor, training_time)]
     (OUT / "lab.md").write_text("\n\n".join("\n".join(p) for p in parts) + "\n")
@@ -533,6 +591,9 @@ def main():
     parser.add_argument(
         "--references", action="store_true", help="only what the errors compare with"
     )
+    parser.add_argument(
+        "--rescore", action="store_true", help="only the observers of the noisy models"
+    )
     parser.add_argument("--processes", type=int, default=6)
     parser.add_argument("--platform", choices=("hexarotor", "quadrotor", "all"), default="all")
     args = parser.parse_args()
@@ -541,8 +602,11 @@ def main():
     report = json.loads(path.read_text()) if path.exists() else {}
     if args.references:
         report |= compared(args.processes)
+    if args.rescore:
+        rescore(report, args.processes)
+    if args.references or args.rescore:
         path.write_text(json.dumps(report, indent=1) + "\n")
-    if args.tables or args.references:
+    if args.tables or args.references or args.rescore:
         return write_tables(report)
 
     began = time.perf_counter()

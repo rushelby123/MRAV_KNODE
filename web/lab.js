@@ -149,7 +149,8 @@ const Lab = (() => {
 
   // One test on one platform. `step()` advances one sample (4 ms).
   //   config: { params, gains, altitude, axes, setup, test, models ({learned, linear}: exported
-  //             dicts), horizon, duration, drain (time-lapse of the battery, default 1), gain,
+  //             dicts), horizon, duration, drain (time-lapse of the battery, default 1), gain
+  //             (of the observers, a number or {physics, learned}: every model uses "learned"),
   //             noise ({state, voltage, seed}: standard deviations, null without) }
   // test: "free", every model from the first state for `duration` seconds, then the run stops;
   // "short", restarted from the real state every `horizon`; "closed", each with its own autopilot;
@@ -175,12 +176,13 @@ const Lab = (() => {
         return { key, model, lagged, filter: lagged(), residual: model && H.residualFunction(model) };
       });
     const learned = minds.find((m) => m.key === "learned");
+    const gainOf = (key) => (typeof gain === "number" ? gain : gain[key === "physics" ? "physics" : "learned"]);
     let measured = real.voltage;
     const ghosts = [], watch = [];
     for (const mind of minds) {
       if (test === "wrench") {
         const now = mind.residual && ((x, u, f) => mind.residual(x, u, f, measured));
-        watch.push({ key: mind.key, mind, observer: H.observer(dynamics, now, dt, gain), sum: [0, 0] });
+        watch.push({ key: mind.key, mind, observer: H.observer(dynamics, now, dt, gainOf(mind.key)), sum: [0, 0] });
         continue;
       }
       const g = {

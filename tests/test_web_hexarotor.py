@@ -180,6 +180,28 @@ def test_short_prediction_of_the_page():
         assert abs(js["numbers"][name]["dist"] - np.mean(errors)) < TOLERANCE
 
 
+def test_each_observer_of_the_page_has_its_own_gain():
+    setup, model, steps = PRESETS["wrong-parameters"], load_thesis_model(), 500
+    gain = {"physics": 1.0, "learned": 3.0}
+    config = {
+        "params": PARAMS,
+        "altitude": ALTITUDE,
+        "axes": hexarotor.MANEUVERS["circle"],
+        "setup": setup.to_dict(),
+        "model": model,
+        "test": "wrench",
+        "gain": gain,
+    }
+    history = node({"kind": "run", "config": config, "steps": steps})["history"]
+    flight = fly_setup(setup, "circle", steps * 0.004)
+    dynamics = make_model_dynamics(setup)
+    for name, residual in (("physics", None), ("learned", residual_function(model))):
+        u = filtered(flight.command, residual and model["lag"])
+        expected = observe(dynamics, flight.state, u, gain=gain[name], residual=residual)[::5]
+        found = np.array([h[name] for h in history])
+        assert np.abs(found - expected[: len(found)]).max() < TOLERANCE, name
+
+
 def test_true_residual_closes_the_physics_model():
     """With no effects, physics + the residual of the chart reproduces the real acceleration."""
     setup = PRESETS["MG-1"]

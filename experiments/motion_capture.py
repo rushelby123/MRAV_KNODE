@@ -51,6 +51,9 @@ KINDS = {"linear": "Linear", "paper": "Network"}
 TRAINED = {"": "True state", "cameras": "Motion capture", ".noisy": "Noisy sensors"}
 LEVELS = (1.0, 0.3, 0.1)  # parts of the standard noise, in flight
 AHEAD = HORIZONS.index(2.0)
+# Gain of the observers with noise in this study [1/s]. It was made before a gain was chosen for
+# each observer (results/noise_gain.md), and is not run again.
+SLOW = 10.0
 
 
 def smooth(values, weights):
@@ -106,7 +109,7 @@ def study(job):
         else json.loads((ROOT / "web" / "models" / f"{name}.{kind}{tag}.json").read_text())
         for tag in TRAINED
     }
-    wrench, fast, slow = data["wrench"], *runs.GAINS
+    wrench, fast, slow = data["wrench"], runs.GAIN, SLOW
     flown = [runs.add_noise(wrench, len("wrench"), level) for level in LEVELS]
 
     def force(model):
@@ -138,7 +141,7 @@ def main():
     with mp.get_context("spawn").Pool(len(EXPERIMENTS)) as pool:
         found = dict(zip(jobs, pool.map(study, jobs, chunksize=1), strict=True))
     first = found[jobs[0]]
-    fast, slow = runs.GAINS
+    fast, slow = runs.GAIN, SLOW
     lines = [
         "# Training flights recorded with motion capture",
         "",

@@ -321,7 +321,7 @@ def main():
         {
             "candidates": list(CANDIDATES),
             "before": BEFORE,
-            "noiseless": runs.GAINS[0],
+            "noiseless": runs.GAIN,
             "seeds": {"validation": list(VALIDATION_SEEDS), "test": list(TEST_SEEDS)},
             "gains": gains,
             "validation": table,

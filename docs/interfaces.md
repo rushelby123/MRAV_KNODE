@@ -122,8 +122,10 @@ One JSON file per model, read by the page and by Python. Output is always the re
   physics and in the residual.
 - `metrics` are RMSE on test flights, one block per use of the model. Predict: error at the end of the
   horizon, position [m], linear [m/s] and angular [rad/s]. Estimate the wrench (`observer`): error of the
-  estimate, force [N] and torque [N m], first second left out; `physics` is the MO, `model` the NeMO. The gain
-  is 100/s, 10/s with sensor noise.
+  estimate, force [N] and torque [N m], first second left out; `physics` is the MO, `model` the NeMO. `gain` [1/s]
+  is that of the NeMO. `gain_physics`, optional, is that of the MO, written when it is another; without it `gain`
+  is that of both. The gains are in `src/knode/runs.py`: one without sensor noise (100/s), one per observer with
+  it, chosen on validation flights (`results/noise_gain.md`).
 - Networks are trained on uncorrelated inputs (PCA whitening). The change of coordinates is folded into the
   first `W`: a reader of the file does not need to know.
 

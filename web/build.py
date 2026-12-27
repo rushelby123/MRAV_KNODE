@@ -113,7 +113,13 @@ def lab_data() -> dict:
         "starts": starts(shipped),
         # Of the training flights and of the tests: standard deviations, observer gains, charges.
         "noise": {"state": runs.NOISE.tolist(), "voltage": runs.VOLTAGE_NOISE},
-        "gains": {"clean": runs.GAINS[0], "noisy": runs.GAINS[1]},
+        "gains": {
+            "clean": runs.GAIN,
+            "noisy": {
+                "physics": runs.NOISY_GAIN["physics"],
+                "learned": runs.NOISY_GAIN["model"],
+            },
+        },
         "charges": runs.CHARGES,
         "version": runs.CACHE_VERSION,
         "models": shipped,

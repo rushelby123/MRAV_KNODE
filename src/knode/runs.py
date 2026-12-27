@@ -58,9 +58,12 @@ FLIGHT_PROCESSES = 3
 # capture does much better: with it, flights without noise are the closer case.
 NOISE = np.repeat([0.005, 0.03, 0.002, 0.02], [3, 3, 4, 3])
 VOLTAGE_NOISE = 0.05  # V, as in experiments/battery.py
-# Gain of the wrench observer [1/s], without and with sensor noise: the observer differentiates the
-# velocity, so with noise a fast one shows little else.
-GAINS = (100.0, 10.0)
+# Gain of the wrench observers [1/s]. An observer differentiates the velocity, so with sensor noise
+# a fast one shows little else. Without noise they all have the same gain. With noise each has its
+# own, chosen on validation flights by experiments/noise_gain.py (results/noise_gain.md):
+# "physics" is the MO, "model" the NeMO, "zeroed" the MO minus its mean before the push.
+GAIN = 100.0
+NOISY_GAIN = {"physics": 1.0, "model": 3.0, "zeroed": 5.0}
 
 
 class Stopped(RuntimeError):
@@ -343,12 +346,11 @@ def evaluate_model(
     """
     dynamics = make_model_dynamics(setup)
     metrics = {"horizons": list(HORIZONS)}
-    observer = {"gain": GAINS[1] if noise else GAINS[0]}
     models = {"physics": None} | ({"model": exported} if exported is not None else {})
     for split in ("free", "wrench"):
         flights = data.get(split)
         if not flights:
-            metrics[split] = observer[split] = None
+            metrics[split] = None
             continue
         measured = add_noise(flights, seed + len(split)) if noise else None
         every = 200 if should_stop and should_stop() else 20
@@ -356,11 +358,32 @@ def evaluate_model(
             name: rollout_error(dynamics, flights, residual, measured=measured, every=every)
             for name, residual in models.items()
         }
-        observer[split] = {
-            name: observer_error(dynamics, flights, residual, observer["gain"], measured=measured)
+    return metrics | {"observer": observer_metrics(dynamics, exported, data, noise, seed)}
+
+
+def observer_metrics(
+    dynamics, exported: dict | None, data: dict, noise: int = 0, seed: int = 0
+) -> dict:
+    """The "observer" block of the metrics: the errors of the MO and, with a model, of the NeMO.
+
+    "gain" is that of the NeMO, "gain_physics" that of the MO, written when it is another.
+    """
+    gains = NOISY_GAIN if noise else dict.fromkeys(NOISY_GAIN, GAIN)
+    found = {"gain": gains["model"]}
+    if gains["physics"] != gains["model"]:
+        found["gain_physics"] = gains["physics"]
+    models = {"physics": None} | ({"model": exported} if exported is not None else {})
+    for split in ("free", "wrench"):
+        flights = data.get(split)
+        if not flights:
+            found[split] = None
+            continue
+        measured = add_noise(flights, seed + len(split)) if noise else None
+        found[split] = {
+            name: observer_error(dynamics, flights, residual, gains[name], measured=measured)
             for name, residual in models.items()
         }
-    return metrics | {"observer": observer}
+    return found
 
 
 def commit() -> str:

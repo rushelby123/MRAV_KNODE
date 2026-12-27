@@ -121,40 +121,43 @@ model without errors misses too: that part is the noise of the start.
 
 ## Use 2, estimate the wrench, with sensor noise: error of the observer
 
-Gain 10/s, first second of every flight left out. MO reads the physics model,
+Gains: MO 1/s, MO minus its mean before the push 5/s, NeMO 3/s,
+chosen on validation flights (`noise_gain.md`). First second of every flight
+left out. MO reads the physics model,
 NeMO the learned one. Strongest push in these flights: 2.4 N (wrong parameters), 2.2 N (unknown load), 1.9 N (battery), 2.4 N (as in the paper).
 
 | Experiment | Observer | Force, no push [N] | Force, with push [N] | Torque, no push [N m] | Torque, with push [N m] |
 |---|---|---|---|---|---|
 | **Wrong parameters** | None, always zero | 0 | 0.99 | 0 | 0.13 |
-|  | MO | 4.1 | 4 | 0.17 | 0.17 |
-|  | MO, minus its mean before the push | 1.4 | 1.4 | 0.17 | 0.17 |
-|  | NeMO, linear residual | 1.2 | 1.3 | 0.061 | 0.07 |
-|  | NeMO, linear + network | 1.3 | 1.3 | 0.062 | 0.071 |
-|  | NeMO, paper network | 1.3 | 1.3 | 0.062 to 0.063 | 0.071 |
+|  | MO | 3.7 | 3.7 | 0.029 | 0.097 |
+|  | MO, minus its mean before the push | 0.91 | 0.93 | 0.11 | 0.12 |
+|  | NeMO, linear residual | 0.37 | 0.57 | 0.018 | 0.062 |
+|  | NeMO, linear + network | 0.4 | 0.58 | 0.02 | 0.062 |
+|  | NeMO, paper network | 0.4 to 0.42 | 0.59 to 0.61 | 0.019 to 0.021 | 0.062 |
 | **Unknown load** | None, always zero | 0 | 1.1 | 0 | 0.13 |
-|  | MO | 5.9 | 5.9 | 0.065 | 0.07 |
-|  | MO, minus its mean before the push | 1.6 | 1.6 | 0.071 | 0.074 |
-|  | NeMO, linear residual | 1.5 | 1.5 | 0.051 | 0.056 |
-|  | NeMO, linear + network | 1.5 | 1.5 | 0.051 to 0.052 | 0.056 |
-|  | NeMO, paper network | 1.5 | 1.5 | 0.051 | 0.056 |
+|  | MO | 5.4 | 5.5 | 0.018 | 0.092 |
+|  | MO, minus its mean before the push | 1.1 | 1.1 | 0.051 | 0.063 |
+|  | NeMO, linear residual | 0.44 | 0.64 | 0.015 | 0.055 |
+|  | NeMO, linear + network | 0.45 to 0.47 | 0.65 to 0.66 | 0.016 to 0.017 | 0.055 |
+|  | NeMO, paper network | 0.45 to 0.46 | 0.64 to 0.66 | 0.016 | 0.055 |
 | **Battery** | None, always zero | 0 | 0.77 | 0 | 0.028 |
-|  | MO | 2.5 | 2.2 | 0.071 | 0.076 |
-|  | MO, minus its mean before the push | 0.66 | 0.65 | 0.078 | 0.082 |
-|  | NeMO, linear residual | 0.54 | 0.56 | 0.01 | 0.014 |
-|  | NeMO, linear + network | 0.53 | 0.54 to 0.55 | 0.0042 | 0.0068 to 0.007 |
-|  | NeMO, paper network | 0.53 | 0.54 to 0.55 | 0.0043 to 0.0045 | 0.0072 to 0.0073 |
+|  | MO | 2.3 | 2.1 | 0.026 | 0.033 |
+|  | MO, minus its mean before the push | 0.6 | 0.57 | 0.071 | 0.073 |
+|  | NeMO, linear residual | 0.19 | 0.39 | 0.0069 | 0.015 |
+|  | NeMO, linear + network | 0.16 | 0.37 | 0.0017 | 0.012 |
+|  | NeMO, paper network | 0.16 to 0.17 | 0.36 to 0.37 | 0.0018 to 0.002 | 0.012 |
 | **As in the paper** | None, always zero | 0 | 0.99 | 0 | 0.13 |
-|  | MO | 1.5 | 1.5 | 0.12 | 0.12 |
-|  | MO, minus its mean before the push | 1.4 | 1.5 | 0.12 | 0.13 |
-|  | NeMO, linear residual | 1.4 | 1.4 | 0.053 | 0.058 |
-|  | NeMO, linear + network | 1.4 | 1.5 | 0.054 | 0.058 |
-|  | NeMO, paper network | 1.4 | 1.5 | 0.054 | 0.058 to 0.059 |
+|  | MO | 0.51 | 0.86 | 0.02 | 0.096 |
+|  | MO, minus its mean before the push | 0.73 | 0.79 | 0.079 | 0.094 |
+|  | NeMO, linear residual | 0.43 | 0.59 | 0.016 | 0.056 |
+|  | NeMO, linear + network | 0.46 | 0.61 | 0.017 | 0.056 |
+|  | NeMO, paper network | 0.44 | 0.61 | 0.017 to 0.018 | 0.056 to 0.057 |
 
 ## Use 2, with sensor noise: what another gain would give
 
 Force error with a push [N], models of the page. **These are the test flights**: the
-table shows how much room there is, and must not choose the gain. The page uses 10/s.
+table shows how much room there is, and did not choose the gain. MO at 1/s and
+NeMO at 3/s were chosen on validation flights (`noise_gain.md`).
 
 | Experiment | Observer | 1/s | 2/s | 3/s | 5/s | 10/s |
 |---|---|---|---|---|---|---|

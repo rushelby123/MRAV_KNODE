@@ -16,7 +16,7 @@ PAGE = (HERE.parent / "index.html").read_text()
 def test_the_rendered_math_is_up_to_date():
     """If this fails: cd web/explainer && node build.mjs, then uv run python web/build.py."""
     names = ["content.json", "sections.html", "diagram.json"]
-    names += [f"../../results/{n}.json" for n in ("observer", "talk", "lab")]
+    names += [f"../../results/{n}.json" for n in ("observer", "talk", "lab", "noise_gain")]
     text = "\0".join((HERE / n).read_text() for n in names)
     stamp = json.loads((HERE / "dist/math.json").read_text())["stamp"]
     assert hashlib.sha256(text.encode()).hexdigest()[:16] == stamp

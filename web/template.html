@@ -402,7 +402,7 @@ summary { cursor: pointer; }
       <p>The networks are those of the first training seed. The spread over three seeds is in <code>results/lab.md</code>.</p>
       <p>On the hexarotor what the model misses is linear in the state and in the thrusts: a linear fit does as well as a network or better, so it is shown next to every result. On the battery it is not linear, and there the network is ahead. Least squares with the right formula already known would match it: <code>results/known_form.md</code>.</p>
       <p>The maneuver "Aggressive" goes beyond the training flights, where a network can be far off. With the battery at half or less, the linear fit stays closer to the real drone than the network does.</p>
-      <p>The state estimator is assumed perfect, apart from the option "Noisy sensors": independent random errors on position, velocity, attitude and body rates, and on the voltage. Without noise the observers have a gain of 100/s and lag by 10 ms. With noise the gain is 10/s, and the learned model is one trained on noisy data. Flights recorded with motion capture lie between the two cases: <code>results/motion_capture.md</code>.</p>
+      <p>The state estimator is assumed perfect, apart from the option "Noisy sensors": independent random errors on position, velocity, attitude and body rates, and on the voltage. Without noise the observers have a gain of 100/s and lag by 10 ms. With noise they are slower, with gains chosen on validation flights (<code>results/noise_gain.md</code>): <span id="noisy-gains"></span>. The price is speed. The learned model is then one trained on noisy data. Flights recorded with motion capture lie between the two cases: <code>results/motion_capture.md</code>.</p>
     </details>
   </section>
 </main>

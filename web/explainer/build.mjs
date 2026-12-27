@@ -74,7 +74,10 @@ const observer = JSON.parse(read("../../results/observer.json")).rk4;
 // The experiment of the page, without noise. The page shows the first seed.
 const lab = JSON.parse(read("../../results/lab.json"));
 const trained = (model, noise = 0) => lab.runs.filter((r) => r.preset === talk.setup && r.model === model && r.noise === noise).sort((a, b) => a.seed - b.seed).map((r) => r.metrics);
-const [network] = trained("paper"), [linear] = trained("linear"), [noisy] = trained("paper", 1);
+const [network] = trained("paper"), [linear] = trained("linear");
+// The gains with sensor noise and their test flights, which are not those of the lab.
+const study = JSON.parse(read("../../results/noise_gain.json"));
+const noisy = (observer) => study.test[talk.setup].find((r) => r.observer === observer && !r.before).force;
 const [reference] = lab.references[talk.setup], each = lab.each_flight[talk.setup].position.paper;
 const ahead = network.horizons.indexOf(2), after = (m) => m.free.model.position[ahead];
 const push = (m, split) => two(m.observer[split].model.force);
@@ -129,9 +132,13 @@ const values = {
   run_others: length([...each].sort((a, b) => a - b).at(-2)),
   mo_zeroed: two(reference.wrench.zeroed.force),
   zeroed_ratio: Math.round(reference.wrench.zeroed.force / network.observer.wrench.model.force).toString(),
-  mo_noisy: noisy.observer.wrench.physics.force.toFixed(1),
-  nemo_noisy: noisy.observer.wrench.model.force.toFixed(1),
-  mean_push: reference.wrench.zero.force.toFixed(1),
+  gain_mo: String(study.gains.MO),
+  gain_nemo: String(study.gains.NeMO),
+  mo_noisy: two(noisy("MO")),
+  nemo_noisy: two(noisy("NeMO, paper network")),
+  zero_noisy: two(noisy("Always zero")),
+  time_constant: two(1 / study.gains.NeMO),
+  settling: two(3 / study.gains.NeMO),
 };
 
 const html = read("sections.html")
@@ -163,7 +170,7 @@ const css = read("node_modules/katex/dist/katex.min.css").replace(/@font-face\{[
 });
 
 mkdirSync(join(here, "dist"), { recursive: true });
-const inputs = ["content.json", "sections.html", "diagram.json", "../../results/observer.json", "../../results/talk.json", "../../results/lab.json"].filter((f) => existsSync(join(here, f)));
+const inputs = ["content.json", "sections.html", "diagram.json", "../../results/observer.json", "../../results/talk.json", "../../results/lab.json", "../../results/noise_gain.json"].filter((f) => existsSync(join(here, f)));
 const stamp = createHash("sha256").update(inputs.map(read).join("\0")).digest("hex").slice(0, 16);
 writeFileSync(join(here, "dist/explainer.html"), html);
 writeFileSync(join(here, "dist/math.json"), JSON.stringify({ stamp, ...math }));
